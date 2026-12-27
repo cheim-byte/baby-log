@@ -14,6 +14,9 @@
   Logins: the first person to sign in is the primary caregiver. Only a
   primary caregiver can add people, in the app under Settings > Caregivers.
   Each person gets a one-time invite link and picks a 4-digit PIN.
+  - Roles decide what each person can see and change. Primary caregivers make
+    and edit them in the app. This script enforces them, so hidden entries and
+    dates are never sent to that person's phone.
   - Removing people, new invites and forgotten PINs are handled there too.
   - If a primary caregiver forgets their own PIN, clear their PIN cell in the
     People tab. The next PIN they enter is kept.
@@ -78,6 +81,73 @@ function isPrimary(people, r) {
   return people.some(hasRole) ? hasRole(r) : r === people.find(x => x[0] && !isOff(x));
 }
 
+// Roles live in their own tab. Letters: h full history, c whole calendar,
+// d change the calendar, e edit other people's entries and the baby's details.
+const ROLE_HEAD = ['role', 'full history and reports', 'whole calendar', 'change calendar', "edit others' entries"];
+const LETTERS = ['h', 'c', 'd', 'e'];
+
+function rolesSheet(ss) {
+  let s = ss.getSheetByName('Roles');
+  if (!s) {
+    s = ss.insertSheet('Roles');
+    s.appendRow(ROLE_HEAD);
+    s.appendRow(['Family', 'yes', 'yes', 'yes', 'yes']);
+    s.appendRow(['Sitter', 'no', 'no', 'no', 'no']);
+    s.setFrozenRows(1);
+  }
+  return s;
+}
+
+function readRoles(s) {
+  const n = s.getLastRow() - 1;
+  return (n > 0 ? s.getRange(2, 1, n, ROLE_HEAD.length).getValues() : []).filter(r => r[0])
+    .map(r => ({ name: String(r[0]), access: LETTERS.filter((l, i) => same(r[i + 1], 'yes')).join('') }));
+}
+
+function writeRoles(s, roles) {
+  const old = s.getLastRow() - 1;
+  const rows = roles.map(r => [r.name].concat(LETTERS.map(l => r.access.indexOf(l) >= 0 ? 'yes' : 'no')));
+  while (rows.length < old) rows.push(['', '', '', '', '']);
+  s.getRange(2, 1, rows.length, ROLE_HEAD.length).setValues(rows);
+}
+
+// People from before roles existed count as Family. An unknown role gets the least access.
+const roleName = r => String(r[4] || '').trim() || 'Family';
+function accessOf(people, roles, r) {
+  if (isPrimary(people, r)) return 'hcde';
+  const role = roles.find(x => same(x.name, roleName(r)));
+  return role ? role.access : '';
+}
+
+const RECENT = 2 * 86400000;
+const isOpen = d => (d.t === 'sleep' && !d.end) || !!d.run;
+function canSee(d, access, name) {
+  if (d.t === 'cfg') return true;
+  if (d.t === 'event') return access.indexOf('c') >= 0 || (d.share || []).some(n => same(n, name));
+  return access.indexOf('h') >= 0 || Number(d.at) >= Date.now() - RECENT || (isOpen(d) && !d.del);
+}
+
+// Returns the entry to store, or null when this person may not make the change.
+function allowed(c, was, access, name) {
+  const can = l => access.indexOf(l) >= 0;
+  if (was && !canSee(was, access, name)) return null;
+  if (was && was.t !== c.t) return null;
+  if (c.t === 'cfg') return can('e') ? c : null;
+  if (c.t === 'event') {
+    if (can('c') && can('d')) return c;
+    // Someone with a shared date can only check it off.
+    return was && !was.del ? Object.assign({}, was, { done: !!c.done }) : null;
+  }
+  c.by = was ? was.by : name;
+  if (!was || can('e') || same(was.by || '', name)) return c;
+  // Anyone can stop a timer that is still running, and undo that.
+  if (!c.del && !was.del && (isOpen(was) || same(was.stopBy || '', name))) {
+    c.stopBy = name;
+    return c;
+  }
+  return null;
+}
+
 function newInvite(row) {
   const code = Utilities.getUuid() + Utilities.getUuid();
   row[5] = 'i' + hash(code) + ' ' + (Date.now() + 7 * 86400000);
@@ -139,20 +209,58 @@ function login(sheet, people, req, props) {
 }
 
 // Caregiver changes, for primary caregivers only.
-function manage(sheet, people, person, req) {
+function manage(sheet, people, person, req, rSheet, roles) {
   if (!isPrimary(people, person)) return { ok: false, error: 'notprimary' };
   if (req.action === 'add') {
     const name = cleanName(req.name);
     if (!name) return { ok: false, error: 'name' };
     if (people.some(r => same(r[0], name))) return { ok: false, error: 'taken' };
-    const row = [name, 'yes', '', '', '', ''];
+    const role = roles.find(x => same(x.name, req.role || 'Sitter'));
+    if (!role) return { ok: false, error: 'norole' };
+    const row = [name, 'yes', '', '', role.name, ''];
     const code = newInvite(row);
     people.push(row);
     saveRow(sheet, people, row);
     return { ok: true, invite: code, name: name, team: team(people) };
   }
+  const all = () => people.filter(r => r[0] && !(isPrimary(people, r)));
+  if (req.action === 'saverole') {
+    const name = cleanName(req.name);
+    const access = LETTERS.filter(l => String(req.access || '').indexOf(l) >= 0 && (l !== 'd' || String(req.access).indexOf('c') >= 0)).join('');
+    if (!name) return { ok: false, error: 'name' };
+    if (same(name, 'primary') || same(name, 'primary caregiver')) return { ok: false, error: 'taken' };
+    const old = req.old ? roles.find(x => same(x.name, req.old)) : null;
+    if (req.old && !old) return { ok: false, error: 'norole' };
+    if (roles.some(x => x !== old && same(x.name, name))) return { ok: false, error: 'taken' };
+    if (old) {
+      all().filter(r => same(roleName(r), old.name)).forEach(r => {
+        r[4] = name;
+        saveRow(sheet, people, r);
+      });
+      old.name = name;
+      old.access = access;
+    } else roles.push({ name: name, access: access });
+    writeRoles(rSheet, roles);
+    return { ok: true, team: team(people), roles: roles };
+  }
+  if (req.action === 'delrole') {
+    const i = roles.findIndex(x => same(x.name, req.name || ''));
+    if (i < 0) return { ok: false, error: 'norole' };
+    if (all().some(r => same(roleName(r), roles[i].name))) return { ok: false, error: 'inuse' };
+    roles.splice(i, 1);
+    writeRoles(rSheet, roles);
+    return { ok: true, team: team(people), roles: roles };
+  }
   const row = people.find(r => same(r[0], req.who || ''));
   if (!row) return { ok: false, error: 'name' };
+  if (req.action === 'setrole') {
+    const role = roles.find(x => same(x.name, req.role || ''));
+    if (!role) return { ok: false, error: 'norole' };
+    if (isPrimary(people, row)) return { ok: false, error: 'last' };
+    row[4] = role.name;
+    saveRow(sheet, people, row);
+    return { ok: true, name: String(row[0]), team: team(people) };
+  }
   if (req.action === 'invite') {
     if (isOff(row)) return { ok: false, error: 'removed' };
     const code = newInvite(row);
@@ -172,7 +280,7 @@ function manage(sheet, people, person, req) {
     row[1] = req.on ? 'yes' : 'no';
     if (!req.on) {
       row[3] = '';
-      row[4] = '';
+      if (same(row[4] || '', 'primary')) row[4] = '';
       row[5] = '';
     }
   }
@@ -182,7 +290,7 @@ function manage(sheet, people, person, req) {
   return { ok: true, name: String(row[0]), invite: code, team: team(people) };
 }
 
-const team = people => people.filter(r => r[0]).map(r => ({ name: String(r[0]), on: !isOff(r), primary: isPrimary(people, r), waiting: !r[2] && !!r[5] }));
+const team = people => people.filter(r => r[0]).map(r => ({ name: String(r[0]), on: !isOff(r), primary: isPrimary(people, r), role: roleName(r), waiting: !r[2] && !!r[5] }));
 
 // Renames a person and every entry they logged. People can rename themselves.
 // A primary caregiver can rename anyone, including an old name that is only
@@ -200,12 +308,17 @@ function rename(pSheet, people, person, sheet, rows, req, props) {
   rows.forEach(r => {
     try {
       const d = JSON.parse(r[8]);
-      if (!same(d.by || '', from)) return;
-      d.by = to;
+      const mine = same(d.by || '', from);
+      const shared = (d.share || []).some(n => same(n, from));
+      const stopped = same(d.stopBy || '', from);
+      if (!mine && !shared && !stopped) return;
+      if (shared) d.share = d.share.map(n => same(n, from) ? to : n);
+      if (stopped) d.stopBy = to;
+      if (mine) d.by = to;
       r[8] = JSON.stringify(d);
-      r[6] = to;
+      if (mine) r[6] = to;
       r[1] = ++rev;
-      if (!d.del && d.t !== 'cfg') count++;
+      if (mine && !d.del && d.t !== 'cfg') count++;
     } catch (x) {}
   });
   // Only these three columns are rewritten, so typed details are left alone.
@@ -251,7 +364,11 @@ function doPost(e) {
       return reply({ ok: true });
     }
 
-    if (['add', 'invite', 'active', 'role'].indexOf(req.action) >= 0) return reply(manage(pSheet, people, person, req));
+    const rSheet = rolesSheet(ss);
+    const roles = readRoles(rSheet);
+    if (['add', 'invite', 'active', 'role', 'setrole', 'saverole', 'delrole'].indexOf(req.action) >= 0) return reply(manage(pSheet, people, person, req, rSheet, roles));
+    const access = accessOf(people, roles, person);
+    const me = String(person[0]);
 
     const n = sheet.getLastRow() - 1;
     const rows = n > 0 ? sheet.getRange(2, 1, n, HEAD.length).getValues() : [];
@@ -265,10 +382,16 @@ function doPost(e) {
     const when = t => t ? Utilities.formatDate(new Date(Number(t)), tz, 'yyyy-MM-dd HH:mm') : '';
     const safe = v => { const s = String(v == null ? '' : v).slice(0, 500); return /^[=+\-@']/.test(s) ? "'" + s : s; };
     const fresh = [];
+    const denied = [];
     (req.changes || []).slice(0, 200).forEach(c => {
       if (!c || !/^[a-z0-9]{1,40}$/.test(c.id)) return;
-      // New entries carry the signed-in name. Edits keep the original name.
-      if (c.id in at) { try { c.by = JSON.parse(rows[at[c.id]][8]).by; } catch (x) {} } else c.by = String(person[0]);
+      const id = c.id;
+      // The role decides what is kept. New entries always carry the signed-in name.
+      let was = null;
+      if (c.id in at) { try { was = JSON.parse(rows[at[c.id]][8]); } catch (x) {} }
+      c = allowed(c, was, access, me);
+      if (!c) { denied.push(id); return; }
+      c.id = id;
       const data = JSON.stringify(c);
       if (data.length > 5000) return;
       const row = [c.id, ++rev, safe(c.t), when(c.at), when(c.end), safe(c.sum), safe(c.by), c.del ? 'yes' : '', data];
@@ -284,9 +407,25 @@ function doPost(e) {
     if (fresh.length) sheet.getRange(Math.max(n, 0) + 2, 1, fresh.length, HEAD.length).setValues(fresh);
     SpreadsheetApp.flush();
 
+    const read = r => { try { return JSON.parse(r[8]); } catch (x) { return null; } };
+    const info = { ok: true, you: me, can: access, role: isPrimary(people, person) ? 'Primary caregiver' : roleName(person), boss: isPrimary(people, person), denied: denied };
+    if (info.boss) { info.team = team(people); info.roles = roles; }
+    if (access.indexOf('d') >= 0) info.limited = people.filter(r => r[0] && !isOff(r) && accessOf(people, roles, r).indexOf('c') < 0).map(r => String(r[0]));
+    info.people = people.map(r => String(r[0])).filter(Boolean);
+    if (access.indexOf('h') < 0 || access.indexOf('c') < 0) {
+      // Limited roles get their whole visible set each time, so anything no longer shared disappears.
+      info.full = true;
+      info.rev = 0;
+      info.rows = rows.map(read).filter(d => d && !d.del && canSee(d, access, me)).map(d => {
+        if (d.t === 'event') d.share = undefined;
+        return d;
+      });
+      return reply(info);
+    }
     const since = Number(req.since) || 0;
-    const out = rows.filter(r => Number(r[1]) > since).map(r => { try { return JSON.parse(r[8]); } catch (x) { return null; } }).filter(Boolean);
-    return reply({ ok: true, rev: rev, rows: out, you: String(person[0]), boss: isPrimary(people, person), team: isPrimary(people, person) ? team(people) : undefined, people: people.map(r => String(r[0])).filter(Boolean) });
+    info.rev = rev;
+    info.rows = rows.filter(r => Number(r[1]) > since || denied.indexOf(r[0]) >= 0).map(read).filter(Boolean);
+    return reply(info);
   } catch (err) {
     return reply({ ok: false, error: 'server' });
   } finally {
