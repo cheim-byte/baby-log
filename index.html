@@ -108,6 +108,7 @@ nav{position:fixed;z-index:3;inset:auto 0 0;background:var(--card);border-top:1p
 <button class="solid" id="evNew" style="width:100%;margin-top:14px">Add a date</button></section>
 <section><h2 id="evH">Coming up</h2><button class="line" id="evAll" hidden style="margin-top:8px">Show all dates</button><div id="evL" style="margin-top:6px"></div></section>
 <section id="sugS"><h2>Suggested dates</h2><p class="sub" id="sugT"></p>
+<label id="stL" style="display:block;margin-top:10px">State where the baby was born<select id="stS"><option value="">Choose a state</option><option value="NJ">New Jersey</option><option value="other">Another state</option></select></label>
 <div class="chips" id="insK" role="group" aria-label="Baby's health insurance"><button data-i="job">Job health plan</button><button data-i="market">Marketplace plan</button><button data-i="medicaid">Medicaid or CHIP</button></div>
 <div id="sugL" style="margin-top:6px"></div><button class="line" id="sugA" style="margin-top:12px">Add all of these</button></section>
 <p class="sub" style="margin-top:20px">This app can't send reminders. Open a date and add it to your phone's calendar to get an alert.</p></div>
@@ -418,16 +419,21 @@ const daysTo=d=>Math.round((mid(d)-dayStart(0))/DAY);
 const when=e=>{const n=daysTo(e.day),d=new Date(mid(e.day)).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'}),t=e.time?' at '+tm(new Date(e.day+'T'+e.time).getTime()):'';return d+t+(e.done?', done':n===0?', today':n===1?', tomorrow':n>1?', in '+n+' days':', '+-n+(n===-1?' day':' days')+' ago')};
 const late=e=>!e.done&&daysTo(e.day)<0;
 const plus=(b,n,mo)=>{const [y,m,d]=b.split('-').map(Number);let x;if(mo){const last=new Date(y,m-1+n+1,0).getDate();x=new Date(y,m-1+n,Math.min(d,last))}else x=new Date(y,m-1,d+n);return ymd(x.getTime()+12*HR)};
-const U={ssa:'https://www.ssa.gov/faqs/en/questions/KA-01969.html',dol:'https://www.dol.gov/node/63379',hc:'https://www.healthcare.gov/what-if-im-pregnant-or-plan-to-get-pregnant/',well:'https://www.marchofdimes.org/find-support/topics/parenthood/your-babys-checkups'};
-function suggest(){const b=cfg().born;if(!b)return[];const o=[],a=(k,cat,title,day,why,src,hard)=>o.push({k,cat,title,day,why,src,hard});
+const U={ssa:'https://www.ssa.gov/faqs/en/questions/KA-01969.html',dol:'https://www.dol.gov/node/63379',hc:'https://www.healthcare.gov/what-if-im-pregnant-or-plan-to-get-pregnant/',njv:'https://www.nj.gov/health/vital/order-vital/non-genealogical-records/',njc:'https://www.nj.gov/getcoverednj/getstarted/buy',njl:'https://www.nj.gov/labor/myleavebenefits/worker/maternity/',njq:'https://www.nj.gov/labor/myleavebenefits/labor/myleavebenefits/help/faq/fli.shtml',well:'https://www.marchofdimes.org/find-support/topics/parenthood/your-babys-checkups'};
+function suggest(){const b=cfg().born,nj=cfg().state==='NJ';if(!b)return[];const o=[],a=(k,cat,title,day,why,src,hard)=>o.push({k,cat,title,day,why,src,hard});
  a('c5','appt','First checkup',plus(b,5),'Due at 3 to 5 days old. Your doctor may set a different day.',U.well);
  if(ins==='job')a('ij','ins','Last day to add the baby to a job health plan',plus(b,30),'Ask within 30 days of birth and coverage goes back to the birth date. Call HR early and confirm the exact cutoff.',U.dol,1);
- if(ins==='market')a('im','ins','Last day to add the baby to a Marketplace plan',plus(b,60),'You have 60 days from the birth, and coverage can go back to the birth date.',U.hc,1);
- if(ins==='medicaid')a('ic','ins','Tell Medicaid or CHIP about the birth',plus(b,10),'If mom had Medicaid at the birth, the baby is enrolled automatically. Confirm it with the state office.',U.hc);
+ if(nj){a('l1','paper','Last day to apply for NJ maternity leave pay',plus(b,30),'For moms who work in New Jersey. You have 30 days from the first day of leave. This assumes leave began on the birth date, so if she stopped working earlier, the deadline is earlier.',U.njl,1);
+  a('l2','paper','Watch for the NJ bonding benefits notice',plus(b,35),'If mom gets NJ temporary disability pay, the state mails instructions for paid bonding time about a month after the birth.',U.njq)}
+ if(ins==='market'&&nj)a('im','ins','Last day to add the baby through Get Covered New Jersey',plus(b,60),'You usually have 60 days, and coverage can start from the day of birth. Help: 1-833-677-1010.',U.njc,1);
+ else if(ins==='market')a('im','ins','Last day to add the baby to a Marketplace plan',plus(b,60),'You have 60 days from the birth, and coverage can go back to the birth date.',U.hc,1);
+ if(ins==='medicaid'&&nj)a('ic','ins','Tell NJ FamilyCare about the birth',plus(b,10),'If mom had Medicaid at the birth, the baby is enrolled automatically. If not, you can apply any time of year. Call 1-800-701-0710.',U.hc);
+ else if(ins==='medicaid')a('ic','ins','Tell Medicaid or CHIP about the birth',plus(b,10),'If mom had Medicaid at the birth, the baby is enrolled automatically. Confirm it with the state office.',U.hc);
  a('b1','birth','Check that the hospital sent in the birth registration',plus(b,10),'Ask the hospital birth records office, and check the spelling of the name.');
- a('b2','birth','Order certified copies of the birth certificate',plus(b,21),'Timing and cost depend on the state where the baby was born.');
- a('s1','ssn','Watch the mail for the Social Security card',plus(b,28),'If you applied at the hospital, the national average is 2 weeks to process, then up to 2 weeks in the mail.',U.ssa);
- a('s2','ssn','Call Social Security if no card has come',plus(b,56),'Some states take up to 6 weeks before mailing. Call 1-800-772-1213.',U.ssa);
+ if(nj)a('b2','birth','Order certified copies of the birth certificate',plus(b,28),'Get them from the registrar in the town where the baby was born, or from the state in Trenton. The state charges $25 for the first copy and $2 for each extra ordered with it. Town fees vary. New records can take a few weeks, so call first. For Jersey City births, use the state office.',U.njv);
+ else a('b2','birth','Order certified copies of the birth certificate',plus(b,21),'Timing and cost depend on the state where the baby was born.');
+ a('s1','ssn','Watch the mail for the Social Security card',plus(b,28),nj?'If you applied at the hospital, New Jersey averages 2 weeks to process, then allow 2 weeks for mail.':'If you applied at the hospital, the national average is 2 weeks to process, then up to 2 weeks in the mail.',U.ssa);
+ a('s2','ssn','Call Social Security if no card has come',plus(b,nj?35:56),(nj?'That is a week past New Jersey\'s usual time.':'Some states take up to 6 weeks before mailing.')+' Call 1-800-772-1213.',U.ssa);
  for(const m of[1,2,4,6,9,12])a('c'+m+'m','appt',m+'-month checkup',plus(b,m,1),'Standard checkup age. Book it, then change this to the real date and time.',U.well);
  const have=new Set(events().map(e=>e.src));return o.filter(x=>!have.has(x.k))}
 const evRow=e=>`<div class="ev${e.done?' done':''}"><button class="tick" data-tick="${esc(e.id)}" aria-pressed="${!!e.done}" aria-label="${e.done?'Mark not done':'Mark done'}: ${esc(e.title)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9.500"/>${e.done?'<path d="M7.500 12.500l3 3 6-6.500"/>':''}</svg></button><button data-ev="${esc(e.id)}"><span><b><i style="background:var(${(CAT[e.cat]||CAT.paper)[1]})"></i>${esc(e.title)}</b><span class="${late(e)?'late':''}">${esc(when(e))}</span><span>${esc([(CAT[e.cat]||CAT.paper)[0],e.place,e.note].filter(Boolean).join(', '))}</span></span></button></div>`;
@@ -440,8 +446,8 @@ function dates(){const n=new Date(),f=new Date(n.getFullYear(),n.getMonth()+calO
  const S=calDay?L.filter(e=>e.day===calDay):[...L.filter(e=>!e.done),...L.filter(e=>e.done).reverse()];
  $('evH').textContent=calDay?new Date(mid(calDay)).toLocaleDateString([],{weekday:'long',month:'long',day:'numeric'}):'Coming up';$('evAll').hidden=!calDay;
  $('evL').innerHTML=S.map(evRow).join('')||`<p class="sub" style="padding:10px 0">${calDay?'Nothing on this day. Tap Add a date to put something here.':'No dates yet. Add your own, or start with the suggested ones below.'}</p>`;
- const G=suggest(),born=cfg().born;$('sugS').hidden=!!born&&!!ins&&!G.length;$('sugA').hidden=!G.length;$('insK').hidden=!born;
- $('sugT').textContent=born?(ins?'Worked out from the date of birth. Nothing is added until you tap Add.':'Pick the baby\'s insurance to include its deadline. Nothing is added until you tap Add.'):'Add the date of birth in Settings and suggested dates show up here.';
+ const G=suggest(),born=cfg().born;$('sugS').hidden=!!born&&!!ins&&!G.length;$('sugA').hidden=!G.length;$('insK').hidden=!born;$('stL').hidden=!born;$('stL').style.display=born?'block':'none';if(document.activeElement!==$('stS'))$('stS').value=cfg().state||'';
+ $('sugT').textContent=born?(ins?'Worked out from the date of birth. Nothing is added until you tap Add.':'Pick the state and the baby\'s insurance to include their deadlines. Nothing is added until you tap Add.'):'Add the date of birth in Settings and suggested dates show up here.';
  document.querySelectorAll('#insK button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.i===ins)));
  $('sugL').innerHTML=G.map(g=>`<div class="sug"><div><b style="font-weight:500">${esc(g.title)}</b><br><span class="sub">${new Date(mid(g.day)).toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'})}, ${g.hard?'<b>deadline</b>':'suggested date'}. ${esc(g.why)}${g.src?` <a href="${g.src}" target="_blank" rel="noopener">Source</a>`:''}</span></div><button class="line" data-sug="${g.k}" aria-label="Add: ${esc(g.title)}">Add</button></div>`).join('')}
 const mkEv=o=>({...mk('event',o),at:new Date(o.day+'T'+(o.time||'12:00')).getTime()});
@@ -469,6 +475,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b
 $('prev').onclick=()=>{dayOff--;day()};$('next').onclick=()=>{if(dayOff<0)dayOff++;day()};
 $('mPrev').onclick=()=>{calOff--;calDay='';dates()};$('mNext').onclick=()=>{calOff++;calDay='';dates()};$('evAll').onclick=()=>{calDay='';dates()};
 $('grid').onclick=ev=>{const b=ev.target.closest('[data-day]');if(b){calDay=calDay===b.dataset.day?'':b.dataset.day;dates()}};
+$('stS').onchange=e=>{setCfg({state:e.target.value});dates()};
 $('evNew').onclick=()=>openEv(null,calDay);$('evX').onclick=()=>$('evD').close();
 $('insK').onclick=ev=>{const b=ev.target.closest('[data-i]');if(b){ins=ins===b.dataset.i?'':b.dataset.i;ls.set('ins',ins);dates()}};
 $('sugL').onclick=ev=>{const b=ev.target.closest('[data-sug]'),g=b&&suggest().find(x=>x.k===b.dataset.sug);if(g){const e=addSug(g);toast('Added to dates',[['Edit',()=>openEv(e.id)],undo(e)])}};
