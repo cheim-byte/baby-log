@@ -11,13 +11,14 @@
   5. Open the hosted Baby log page > Settings > Sharing.
      Paste the link and the family code, then send the invite link.
 
-  Logins: each person opens the invite link, picks a name and a 4-digit PIN.
-  - Remove someone: type no in the Active column of the People tab,
-    and change the family code in the Setup tab (cell B1) so they can't rejoin.
-  - Forgotten PIN: clear that person's PIN cell. The next PIN they enter is kept.
-  - Rename someone: use Settings > Change a name in the app, so their old
-    entries change too.
-  - Changing the family code does not sign out people who are already in.
+  Logins: the first person to sign in is the primary caregiver. Only a
+  primary caregiver can add people, in the app under Settings > Caregivers.
+  Each person gets a one-time invite link and picks a 4-digit PIN.
+  - Removing people, new invites and forgotten PINs are handled there too.
+  - If a primary caregiver forgets their own PIN, clear their PIN cell in the
+    People tab. The next PIN they enter is kept.
+  - Changing the family code (Setup tab, cell B1) stops old links from
+    working. It does not sign out people who are already in.
 */
 
 const HEAD = ['id', 'rev', 'type', 'start', 'end', 'details', 'logged by', 'deleted', 'data'];
@@ -40,7 +41,7 @@ function setup() {
   }
 }
 
-const PEOPLE = ['name', 'active', 'pin (scrambled)', 'sign-ins'];
+const PEOPLE = ['name', 'active', 'pin (scrambled)', 'sign-ins', 'role', 'invite (scrambled)'];
 
 function peopleSheet(ss) {
   let p = ss.getSheetByName('People');
@@ -48,6 +49,8 @@ function peopleSheet(ss) {
     p = ss.insertSheet('People');
     p.appendRow(PEOPLE);
     p.setFrozenRows(1);
+  } else if (!p.getRange(1, 5).getValue()) {
+    p.getRange(1, 1, 1, PEOPLE.length).setValues([PEOPLE]);
   }
   return p;
 }
@@ -64,50 +67,130 @@ function personFor(people, token) {
   return people.find(r => token && !isOff(r) && String(r[3]).split(' ').indexOf(h) >= 0) || null;
 }
 
+const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+const cleanName = v => String(v || '').trim().replace(/^[=+\-@']+/, '').slice(0, 40).trim();
+const hasRole = r => same(r[4] || '', 'primary') && !isOff(r);
+const saveRow = (sheet, people, r) => sheet.getRange(people.indexOf(r) + 2, 1, 1, PEOPLE.length).setValues([r]);
+
+// With no role set yet, the first active person counts as the primary caregiver.
+function isPrimary(people, r) {
+  if (!r || isOff(r)) return false;
+  return people.some(hasRole) ? hasRole(r) : r === people.find(x => x[0] && !isOff(x));
+}
+
+function newInvite(row) {
+  const code = Utilities.getUuid() + Utilities.getUuid();
+  row[5] = 'i' + hash(code) + ' ' + (Date.now() + 7 * 86400000);
+  return code;
+}
+
 function login(sheet, people, req, props) {
-  const name = String(req.name || '').trim().replace(/^[=+\-@']+/, '').slice(0, 40);
-  if (!name) return { ok: false, error: 'name' };
   if (!/^\d{4}$/.test(String(req.pin))) return { ok: false, error: 'pin' };
-  let i = people.findIndex(r => String(r[0]).trim().toLowerCase() === name.toLowerCase());
-  if (req.isNew && i >= 0) return { ok: false, error: 'taken' };
-  if (!req.isNew && i < 0) return { ok: false, error: 'name' };
-  if (i < 0) {
-    i = people.length;
-    people.push([name, 'yes', '', '']);
+  let row;
+  let fresh = false;
+  if (req.invite) {
+    const h = 'i' + hash(String(req.invite));
+    row = people.find(r => String(r[5] || '').split(' ')[0] === h);
+    if (!row || Number(String(row[5]).split(' ')[1]) < Date.now()) return { ok: false, error: 'invite' };
+    fresh = true;
+  } else {
+    const name = cleanName(req.name);
+    if (!name) return { ok: false, error: 'name' };
+    row = people.find(r => same(r[0], name));
+    if (req.isNew && people.some(r => r[0])) return { ok: false, error: 'closed' };
+    if (!row && !req.isNew) return { ok: false, error: 'name' };
+    if (!row) {
+      row = [name, 'yes', '', '', 'primary', ''];
+      people.push(row);
+    }
   }
-  const row = people[i];
   if (isOff(row)) return { ok: false, error: 'removed' };
 
-  const key = 'tries:' + name.toLowerCase();
-  const tries = JSON.parse(props.getProperty(key) || '{"n":0,"t":0}');
-  if (Date.now() - tries.t > 15 * 60000) tries.n = 0;
-  if (tries.n >= 5) return { ok: false, error: 'locked' };
-  if (row[2]) {
-    const parts = String(row[2]).split('.');
-    if (hash(parts[0] + req.pin) !== parts.slice(1).join('.')) {
-      props.setProperty(key, JSON.stringify({ n: tries.n + 1, t: Date.now() }));
-      return { ok: false, error: 'pin' };
+  const key = 'tries:' + String(row[0]).trim().toLowerCase();
+  if (!fresh) {
+    const tries = JSON.parse(props.getProperty(key) || '{"n":0,"t":0}');
+    if (Date.now() - tries.t > 15 * 60000) tries.n = 0;
+    if (tries.n >= 5) return { ok: false, error: 'locked' };
+    if (row[2]) {
+      const parts = String(row[2]).split('.');
+      if (hash(parts[0] + req.pin) !== parts.slice(1).join('.')) {
+        props.setProperty(key, JSON.stringify({ n: tries.n + 1, t: Date.now() }));
+        return { ok: false, error: 'pin' };
+      }
+    } else if (row[5] || !isPrimary(people, row)) {
+      return { ok: false, error: 'needinvite' };
     }
-  } else {
+  }
+  if (fresh || !row[2]) {
     const salt = 's' + Utilities.getUuid().replace(/-/g, '');
     row[2] = salt + '.' + hash(salt + req.pin);
+  }
+  // An invite works once. Using one signs out that person's earlier phones.
+  if (fresh) {
+    row[3] = '';
+    row[5] = '';
   }
   props.deleteProperty(key);
   const token = Utilities.getUuid() + Utilities.getUuid();
   // The newest five phones per person stay signed in.
   row[3] = String(row[3]).split(' ').filter(Boolean).concat('t' + hash(token)).slice(-5).join(' ');
-  sheet.getRange(i + 2, 1, 1, PEOPLE.length).setValues([row]);
+  saveRow(sheet, people, row);
   return { ok: true, token: token, name: String(row[0]) };
 }
 
+// Caregiver changes, for primary caregivers only.
+function manage(sheet, people, person, req) {
+  if (!isPrimary(people, person)) return { ok: false, error: 'notprimary' };
+  if (req.action === 'add') {
+    const name = cleanName(req.name);
+    if (!name) return { ok: false, error: 'name' };
+    if (people.some(r => same(r[0], name))) return { ok: false, error: 'taken' };
+    const row = [name, 'yes', '', '', '', ''];
+    const code = newInvite(row);
+    people.push(row);
+    saveRow(sheet, people, row);
+    return { ok: true, invite: code, name: name, team: team(people) };
+  }
+  const row = people.find(r => same(r[0], req.who || ''));
+  if (!row) return { ok: false, error: 'name' };
+  if (req.action === 'invite') {
+    if (isOff(row)) return { ok: false, error: 'removed' };
+    const code = newInvite(row);
+    saveRow(sheet, people, row);
+    return { ok: true, invite: code, name: String(row[0]), team: team(people) };
+  }
+  // Someone always has to be left in charge.
+  if (!req.on && isPrimary(people, row) && !people.some(r => r !== row && hasRole(r))) return { ok: false, error: 'last' };
+  if (!people.some(hasRole)) {
+    person[4] = 'primary';
+    saveRow(sheet, people, person);
+  }
+  if (req.action === 'role') {
+    if (req.on && isOff(row)) return { ok: false, error: 'removed' };
+    row[4] = req.on ? 'primary' : '';
+  } else {
+    row[1] = req.on ? 'yes' : 'no';
+    if (!req.on) {
+      row[3] = '';
+      row[4] = '';
+      row[5] = '';
+    }
+  }
+  // Someone who never set a PIN needs a fresh invite when access comes back.
+  const code = req.action === 'active' && req.on && !row[2] ? newInvite(row) : undefined;
+  saveRow(sheet, people, row);
+  return { ok: true, name: String(row[0]), invite: code, team: team(people) };
+}
+
+const team = people => people.filter(r => r[0]).map(r => ({ name: String(r[0]), on: !isOff(r), primary: isPrimary(people, r), waiting: !r[2] && !!r[5] }));
+
 // Renames a person and every entry they logged. People can rename themselves.
-// The first person in the People tab can rename anyone, including an old name
-// that is only left on entries because the People tab was edited by hand.
+// A primary caregiver can rename anyone, including an old name that is only
+// left on entries because the People tab was edited by hand.
 function rename(pSheet, people, person, sheet, rows, req, props) {
-  const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
-  const boss = person === people[0];
+  const boss = isPrimary(people, person);
   const from = String(req.from || person[0]).trim();
-  const to = String(req.to || '').trim().replace(/^[=+\-@']+/, '').slice(0, 40);
+  const to = cleanName(req.to);
   if (!to) return { ok: false, error: 'name' };
   const target = people.find(r => same(r[0], from));
   if (target !== person && !boss) return { ok: false, error: 'notyou' };
@@ -156,7 +239,7 @@ function doPost(e) {
       const code = String(ss.getSheetByName('Setup').getRange('B1').getValue()).trim();
       if (!code || String(req.code) !== code) return reply({ ok: false, error: 'code' });
       if (req.action === 'login') return reply(login(pSheet, people, req, props));
-      return reply({ ok: true, people: people.filter(r => r[0] && !isOff(r)).map(r => String(r[0])) });
+      return reply({ ok: true, open: !people.some(r => r[0]), people: people.filter(r => r[0] && !isOff(r) && (r[2] || !r[5])).map(r => String(r[0])) });
     }
 
     const person = personFor(people, req.token);
@@ -167,6 +250,8 @@ function doPost(e) {
       pSheet.getRange(people.indexOf(person) + 2, 1, 1, PEOPLE.length).setValues([person]);
       return reply({ ok: true });
     }
+
+    if (['add', 'invite', 'active', 'role'].indexOf(req.action) >= 0) return reply(manage(pSheet, people, person, req));
 
     const n = sheet.getLastRow() - 1;
     const rows = n > 0 ? sheet.getRange(2, 1, n, HEAD.length).getValues() : [];
@@ -201,7 +286,7 @@ function doPost(e) {
 
     const since = Number(req.since) || 0;
     const out = rows.filter(r => Number(r[1]) > since).map(r => { try { return JSON.parse(r[8]); } catch (x) { return null; } }).filter(Boolean);
-    return reply({ ok: true, rev: rev, rows: out, you: String(person[0]), boss: person === people[0], people: people.map(r => String(r[0])).filter(Boolean) });
+    return reply({ ok: true, rev: rev, rows: out, you: String(person[0]), boss: isPrimary(people, person), team: isPrimary(people, person) ? team(people) : undefined, people: people.map(r => String(r[0])).filter(Boolean) });
   } catch (err) {
     return reply({ ok: false, error: 'server' });
   } finally {
