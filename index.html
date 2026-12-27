@@ -99,7 +99,7 @@ nav{position:fixed;z-index:3;inset:auto 0 0;background:var(--card);border-top:1p
 <section><h2>This phone</h2><div class="box" style="margin-top:10px"><label id="meL">Your name on entries<input id="sMe" autocomplete="off"></label></div></section>
 <section><h2>Sharing</h2><div class="box" style="margin-top:10px"><p id="shareT"></p>
 <div id="conn" style="display:grid;gap:12px"><label>Web app link from Google<input id="cUrl" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/.../exec"></label><label>Family code<input id="cCode" autocomplete="off" autocapitalize="none"></label><button class="solid" id="cGo">Connect</button><label>Or paste an invite link you were sent<input id="cInv" autocomplete="off"></label></div>
-<div id="inv" hidden style="display:grid;gap:12px"><button class="solid" id="cpInv">Send invite link</button><p class="sub">Anyone with this link can read and add entries, so send it only to people you trust. Each person picks a name and a PIN the first time. To remove someone, type no in the Active column next to their name in the Sheet's People tab, and change the family code.</p><p class="sub">On an iPhone, open the link in Safari, tap Share, then Add to Home Screen. It opens like an app from then on.</p><label>Changed the family code in your Sheet? Enter the new one so invite links work<input id="nCode" autocomplete="off" autocapitalize="none"></label><button class="line" id="nGo">Update family code</button><button class="line" id="cOut">Sign out on this phone</button></div></div></section></div>
+<div id="inv" hidden style="display:grid;gap:12px"><button class="solid" id="cpInv">Send invite link</button><p class="sub">Anyone with this link can read and add entries, so send it only to people you trust. Each person picks a name and a PIN the first time. To remove someone, type no in the Active column next to their name in the Sheet's People tab, and change the family code.</p><p class="sub">On an iPhone, open the link in Safari, tap Share, then Add to Home Screen. It opens like an app from then on.</p><div id="ren" hidden style="display:grid;gap:12px"><label id="rnFL">Change a name<select id="rnF"></select></label><label>New name<input id="rnT" autocomplete="off" maxlength="40"></label><button class="line" id="rnGo">Rename, including past entries</button></div><label>Changed the family code in your Sheet? Enter the new one so invite links work<input id="nCode" autocomplete="off" autocapitalize="none"></label><button class="line" id="nGo">Update family code</button><button class="line" id="cOut">Sign out on this phone</button></div></div></section></div>
 <div style="text-align:center;margin-top:22px"><button class="line" id="demoS" hidden>View sample data</button></div>
 <p class="sub" id="sync" role="status" style="margin-top:22px;text-align:center"></p>
 </main>
@@ -165,7 +165,7 @@ const detail=e=>{const p=[];
 const put=e=>{e.sum=e.t==='cfg'?'Settings':(title(e)+': '+detail(e)).slice(0,300);E[e.id]=e;if(demo){draw();return}dirty[e.id]=(dirty[e.id]||0)+1;save();draw();push()};
 const mk=(t,o)=>({id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),t,at:Date.now(),by:me,...o});
 const setSync=s=>{status=s;$('sync').textContent=demo?'Sample data. Changes here are not saved.':s};
-let busy=false,again=false,synced=false;
+let busy=false,again=false,synced=false,team=null;
 const api=async o=>(await fetch(conn.u,{method:'POST',body:JSON.stringify(o)})).json();
 async function push(){
  if(busy){again=true;return}busy=true;
@@ -177,7 +177,7 @@ async function push(){
    if(!j.ok)throw Error(j.error);
    for(const i of ids)if(dirty[i]===sent[i])delete dirty[i];
    let ch=false;for(const e of j.rows)if(e&&e.id&&!dirty[e.id]){E[e.id]=e;ch=true}
-   since=j.rev;ls.set('since',since);save();const first=!synced;synced=true;if(ch||first)draw();
+   since=j.rev;ls.set('since',since);save();const first=!synced;synced=true;let nm=false;if(j.you){team={boss:j.boss,people:j.people};if(j.you!==me){me=j.you;ls.set('me',me);nm=true}}if(ch||first||nm)draw();
    if(Object.keys(dirty).length)again=true;setSync('Synced '+tm(Date.now()))}
   else setSync(inClaude?status:'Saved on this phone only. Connect it in Settings to share.');
  }catch(x){again=false;if(x.message==='auth'){conn={u:conn.u,c:conn.c};ls.set('conn',conn);busy=false;return login('You have been signed out. Sign in again to keep logging.')}setSync('Not synced yet. Entries are safe on this phone and will be sent when it reconnects.')}
@@ -203,6 +203,9 @@ async function login(msg){document.body.classList.add('lg');scrollTo(0,0);$('lF1
  }catch(x){$('who').innerHTML='';$('lRe').hidden=false;if(x.message==='code'){$('lF2').hidden=false;$('lF2').style.display='grid'}lErr(LE[x.message]||'Could not reach the log. Check your connection.')}}
 const newCode=c=>{conn={...conn,c};ls.set('conn',conn);history.replaceState(null,'','#join='+enc({u:conn.u,c}))};
 $('lF2').onsubmit=ev=>{ev.preventDefault();const c=$('lCode').value.trim();if(!c)return;$('lCode').value='';newCode(c);login()};
+$('rnGo').onclick=async()=>{const from=$('rnF').value,to=$('rnT').value.trim();if(!to)return toast('Enter the new name');$('rnGo').disabled=true;
+ try{await push();const j=await api({action:'rename',token:conn.k,from,to});if(!j.ok)toast({taken:'Someone already uses that name.',notyou:'You can only change your own name.',auth:'Sign in again first.',name:LE.name}[j.error]||'Could not rename. Try again.');else{$('rnT').value='';if(j.name!==me){me=j.name;ls.set('me',me)}await push();draw();toast('Renamed to '+to+'. '+j.count+(j.count===1?' entry':' entries')+' updated.')}}
+ catch{toast('Could not reach the log. Check your connection.')}$('rnGo').disabled=false};
 $('nGo').onclick=async()=>{const c=$('nCode').value.trim();if(!c)return toast('Enter the new family code');try{const j=await api({action:'people',code:c});if(!j.ok)return toast(j.error==='code'?'That does not match cell B1 in the Setup tab':'Something went wrong. Try again.');newCode(c);$('nCode').value='';toast('Family code updated. Send a new invite link.')}catch{toast('Could not reach the log. Check your connection.')}};
 $('lRe').onclick=()=>login();$('lBack').onclick=()=>login();
 $('who').onclick=ev=>{const b=ev.target.closest('[data-w]');if(!b)return;who=b.dataset.w;lErr();$('who').hidden=true;$('lF1').hidden=false;$('lF1').style.display='grid';$('lNW').hidden=!!who;$('lName').value=who?'':me;$('lPin').value='';$('lPin').type=who?'password':'text';$('lH').textContent=who?'Hi, '+who:'Welcome';$('lPL').textContent=who?'Your 4-digit PIN':'Choose a 4-digit PIN you will remember';(who?$('lPin'):$('lName')).focus()};
@@ -381,6 +384,8 @@ function report(){const s=span(),k=Array.isArray(range)?'':range;document.queryS
  $('rMsg').textContent=loading?'Loading older entries...':'';$('rep').textContent=reportText(s)}
 function settings(){const f=document.activeElement,s=(i,v)=>{if($(i)!==f)$(i).value=v};s('sName',cfg().name||'');s('sBorn',cfg().born||'');s('sUnit',cfg().unit||'us');s('sMe',me);
  $('meL').closest('section').hidden=!!conn;$('conn').hidden=inClaude||!!conn;$('inv').hidden=!conn;$('conn').style.display=$('conn').hidden?'none':'grid';
+ const ren=conn&&conn.k&&team;$('ren').hidden=!ren;$('ren').style.display=ren?'grid':'none';
+ if(ren&&f!==$('rnF')){const old=team.boss?all().map(e=>e.by).filter(Boolean):[],names=[...new Set([me,...(team.boss?team.people:[]),...old])],was=$('rnF').value;$('rnF').replaceChildren(...names.map(n=>new Option(n===me?n+' (you)':team.people.includes(n)?n:n+' (only on old entries)',n)));if(names.includes(was))$('rnF').value=was}
  $('shareT').textContent=inClaude?'In this version, people need a Claude account and an Editor invite from the Share menu. The version you host yourself needs only an invite link and a PIN.':conn?'Signed in as '+me+'. Everyone you invite sees the same log.':'Entries are only on this phone. Connect your Google Sheet once and you can invite others with a link.'}
 function draw(){facts();
  $('demoB').hidden=!demo;$('demoS').hidden=!inClaude||demo||tab!=='set';
