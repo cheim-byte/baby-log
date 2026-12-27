@@ -39,7 +39,7 @@ h1{font-size:32px;line-height:1.05;font-weight:600;overflow-wrap:anywhere}
 </style>
 <section id="login"><h2 id="lH">Who are you?</h2><div id="who"></div>
 <form id="lF1" hidden style="display:grid;gap:14px"><label id="lNW">Your name, as others will see it<input id="lName" autocomplete="off" maxlength="40" placeholder="Mom, Dad, Grandma"></label><label><span id="lPL">4-digit PIN</span><input id="lPin" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off"></label><div class="row"><button type="button" class="line" id="lBack">Back</button><button class="solid" id="lGo">Sign in</button></div></form>
-<p class="warn" id="lErr" role="alert" hidden></p><button class="line" id="lRe" hidden>Try again</button></section>
+<p class="warn" id="lErr" role="alert" hidden></p><form id="lF2" hidden style="gap:14px"><label>New family code<input id="lCode" autocomplete="off" autocapitalize="none"></label><button class="solid">Continue</button></form><button class="line" id="lRe" hidden>Try again</button></section>
 <main>
 <style>
 #intro,.box{border:1.5px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:12px}
@@ -97,8 +97,8 @@ nav{position:fixed;z-index:3;inset:auto 0 0;background:var(--card);border-top:1p
 <section><h2>Baby</h2><div class="box" style="margin-top:10px"><label>Name<input id="sName" autocomplete="off"></label><label>Date of birth<input id="sBorn" type="date"></label><label>Units<select id="sUnit"><option value="us">Ounces, pounds, °F</option><option value="m">Milliliters, kilograms, °C</option></select></label></div></section>
 <section><h2>This phone</h2><div class="box" style="margin-top:10px"><label id="meL">Your name on entries<input id="sMe" autocomplete="off"></label></div></section>
 <section><h2>Sharing</h2><div class="box" style="margin-top:10px"><p id="shareT"></p>
-<div id="conn" style="display:grid;gap:12px"><label>Web app link from Google<input id="cUrl" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/.../exec"></label><label>Family code<input id="cCode" autocomplete="off"></label><button class="solid" id="cGo">Connect</button><label>Or paste an invite link you were sent<input id="cInv" autocomplete="off"></label></div>
-<div id="inv" hidden style="display:grid;gap:12px"><button class="solid" id="cpInv">Send invite link</button><p class="sub">Anyone with this link can read and add entries, so send it only to people you trust. Each person picks a name and a PIN the first time. To remove someone, type no in the Active column next to their name in the Sheet's People tab, and change the family code.</p><p class="sub">On an iPhone, open the link in Safari, tap Share, then Add to Home Screen. It opens like an app from then on.</p><button class="line" id="cOut">Sign out on this phone</button></div></div></section></div>
+<div id="conn" style="display:grid;gap:12px"><label>Web app link from Google<input id="cUrl" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/.../exec"></label><label>Family code<input id="cCode" autocomplete="off" autocapitalize="none"></label><button class="solid" id="cGo">Connect</button><label>Or paste an invite link you were sent<input id="cInv" autocomplete="off"></label></div>
+<div id="inv" hidden style="display:grid;gap:12px"><button class="solid" id="cpInv">Send invite link</button><p class="sub">Anyone with this link can read and add entries, so send it only to people you trust. Each person picks a name and a PIN the first time. To remove someone, type no in the Active column next to their name in the Sheet's People tab, and change the family code.</p><p class="sub">On an iPhone, open the link in Safari, tap Share, then Add to Home Screen. It opens like an app from then on.</p><label>Changed the family code in your Sheet? Enter the new one so invite links work<input id="nCode" autocomplete="off" autocapitalize="none"></label><button class="line" id="nGo">Update family code</button><button class="line" id="cOut">Sign out on this phone</button></div></div></section></div>
 <div style="text-align:center;margin-top:22px"><button class="line" id="demoS" hidden>View sample data</button></div>
 <p class="sub" id="sync" role="status" style="margin-top:22px;text-align:center"></p>
 </main>
@@ -192,13 +192,16 @@ function connect(c,link){
  draw();if(conn.k)push();else login()}
 
 /* quick login: tap a name, type a 4-digit PIN, stay signed in on this phone */
-const LE={code:'This invite link no longer works. Ask for a new one.',pin:'That PIN is not right.',locked:'Too many wrong tries. Wait 15 minutes and try again.',taken:'Someone already uses that name. Pick another, or go back and tap it.',removed:'This person no longer has access.',name:'Enter your name.'};
+const LE={code:'That family code did not match. Check cell B1 in the Setup tab of your Google Sheet, or ask for a new invite link.',pin:'That PIN is not right.',locked:'Too many wrong tries. Wait 15 minutes and try again.',taken:'Someone already uses that name. Pick another, or go back and tap it.',removed:'This person no longer has access.',name:'Enter your name.'};
 const lErr=m=>{$('lErr').textContent=m||'';$('lErr').hidden=!m};
 let who=null;
-async function login(msg){document.body.classList.add('lg');scrollTo(0,0);$('lF1').hidden=true;$('lF1').style.display='none';$('who').hidden=false;$('lH').textContent='Who are you?';$('who').innerHTML='<p class="sub">Loading...</p>';$('lRe').hidden=true;lErr(msg);
+async function login(msg){document.body.classList.add('lg');scrollTo(0,0);$('lF1').hidden=true;$('lF1').style.display='none';$('who').hidden=false;$('lH').textContent='Who are you?';$('who').innerHTML='<p class="sub">Loading...</p>';$('lRe').hidden=true;$('lF2').hidden=true;$('lF2').style.display='none';lErr(msg);
  try{const j=await api({action:'people',code:conn.c});if(!j.ok)throw Error(j.error);
   if(j.baby)$('bname').textContent=j.baby;$('who').innerHTML=j.people.map(n=>`<button data-w="${esc(n)}">${esc(n)}</button>`).join('')+'<button data-w="">'+(j.people.length?"I'm new here":'Create the first login')+'</button>';
- }catch(x){$('who').innerHTML='';$('lRe').hidden=false;lErr(LE[x.message]||'Could not reach the log. Check your connection.')}}
+ }catch(x){$('who').innerHTML='';$('lRe').hidden=false;if(x.message==='code'){$('lF2').hidden=false;$('lF2').style.display='grid'}lErr(LE[x.message]||'Could not reach the log. Check your connection.')}}
+const newCode=c=>{conn={...conn,c};ls.set('conn',conn);history.replaceState(null,'','#join='+enc({u:conn.u,c}))};
+$('lF2').onsubmit=ev=>{ev.preventDefault();const c=$('lCode').value.trim();if(!c)return;$('lCode').value='';newCode(c);login()};
+$('nGo').onclick=async()=>{const c=$('nCode').value.trim();if(!c)return toast('Enter the new family code');try{const j=await api({action:'people',code:c});if(!j.ok)return toast(j.error==='code'?'That does not match cell B1 in the Setup tab':'Something went wrong. Try again.');newCode(c);$('nCode').value='';toast('Family code updated. Send a new invite link.')}catch{toast('Could not reach the log. Check your connection.')}};
 $('lRe').onclick=()=>login();$('lBack').onclick=()=>login();
 $('who').onclick=ev=>{const b=ev.target.closest('[data-w]');if(!b)return;who=b.dataset.w;lErr();$('who').hidden=true;$('lF1').hidden=false;$('lF1').style.display='grid';$('lNW').hidden=!!who;$('lName').value=who?'':me;$('lPin').value='';$('lPin').type=who?'password':'text';$('lH').textContent=who?'Hi, '+who:'Welcome';$('lPL').textContent=who?'Your 4-digit PIN':'Choose a 4-digit PIN you will remember';(who?$('lPin'):$('lName')).focus()};
 $('lPin').oninput=()=>{$('lPin').value=$('lPin').value.replace(/\D/g,'');if(who&&$('lPin').value.length===4)$('lF1').requestSubmit()};
