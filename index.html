@@ -95,7 +95,7 @@ nav{position:fixed;z-index:3;inset:auto 0 0;background:var(--card);border-top:1p
 <div class="chips"><button class="solid" id="shSum" hidden>Send report</button><button id="cpSum">Copy report</button><button id="cpCsv">Copy entries as CSV</button></div>
 <p class="sub" id="rMsg" role="status" style="margin-top:12px"></p><div id="rep" class="box" style="margin-top:8px;white-space:pre-wrap;display:block;font-size:15px;overflow-wrap:anywhere"></div></section></div>
 <div id="set" hidden>
-<section><h2>Baby</h2><div class="box" style="margin-top:10px"><label>Name<input id="sName" autocomplete="off"></label><label>Date of birth<input id="sBorn" type="date"></label><label>Units<select id="sUnit"><option value="us">Ounces, pounds, °F</option><option value="m">Milliliters, kilograms, °C</option></select></label></div></section>
+<section><h2>Baby</h2><div class="box" style="margin-top:10px"><label>Name<input id="sName" autocomplete="off"></label><label>Date of birth<input id="sBorn" type="date"></label><label>Units for totals and other entries<select id="sUnit"><option value="us">Ounces, pounds, °F</option><option value="m">Milliliters, kilograms, °C</option></select></label></div></section>
 <section><h2>This phone</h2><div class="box" style="margin-top:10px"><label id="meL">Your name on entries<input id="sMe" autocomplete="off"></label></div></section>
 <section><h2>Sharing</h2><div class="box" style="margin-top:10px"><p id="shareT"></p>
 <div id="conn" style="display:grid;gap:12px"><label>Web app link from Google<input id="cUrl" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/.../exec"></label><label>Family code<input id="cCode" autocomplete="off" autocapitalize="none"></label><button class="solid" id="cGo">Connect</button><label>Or paste an invite link you were sent<input id="cInv" autocomplete="off"></label></div>
@@ -129,7 +129,8 @@ const us=()=>cfg().unit!=='m';
 const all=()=>Object.values(E).filter(e=>e.t!=='cfg'&&!e.del&&e.at);
 const r1=x=>Math.round(x*10)/10;
 const ML=29.5735,LB=.45359237;
-const vol=ml=>us()?r1(ml/ML)+' oz':Math.round(ml)+' ml';
+const unit0=()=>us()?'oz':'ml';
+const vol=(ml,u)=>(u||unit0())==='oz'?r1(ml/ML)+' oz':Math.round(ml)+' ml';
 const tmp=c=>us()?r1(c*9/5+32).toFixed(1)+'°F':r1(c).toFixed(1)+'°C';
 const wt=k=>{if(!us())return k.toFixed(2)+' kg';let oz=Math.round(k/LB*160)/10,l=Math.floor(oz/16);return l+' lb '+r1(oz-l*16)+' oz'};
 const len=c=>us()?r1(c/2.54)+' in':r1(c)+' cm';
@@ -150,8 +151,8 @@ const NAMES={breast:'Nursing',bottle:'Bottle',pump:'Pumping',diaper:'Diaper',sle
 const title=e=>e.t==='diaper'?(e.pee&&e.poo?'Pee and poo':e.poo?'Poo':'Pee'):NAMES[e.t]||'Entry';
 const detail=e=>{const p=[];
  if(e.t==='breast'){if(nurse(e,'L')>=1)p.push('Left '+dur(nurse(e,'L')).trim());if(nurse(e,'R')>=1)p.push('Right '+dur(nurse(e,'R')).trim());if(e.run)p.push('in progress')}
- if(e.t==='bottle')p.push(vol(e.ml),e.milk==='formula'?'formula':'breast milk');
- if(e.t==='pump')p.push(vol(e.ml));
+ if(e.t==='bottle')p.push(vol(e.ml,e.vu),e.milk==='formula'?'formula':'breast milk');
+ if(e.t==='pump')p.push(vol(e.ml,e.vu));
  if(e.t==='diaper'&&e.color)p.push(e.color);
  if(e.t==='sleep')p.push(e.end?dur(e.end-e.at).trim()+', woke '+tm(e.end):'still asleep');
  if(e.t==='med')p.push([e.name,e.dose].filter(Boolean).join(' '));
@@ -255,10 +256,11 @@ function act(a){
 }
 
 /* entry form */
+const amt=v=>[['pick','u','Measured in',[['oz','Ounces'],['ml','Milliliters']]],['num','amt','Amount, '+(v.u==='oz'?'ounces':'ml'),v.u==='oz'?[1,2,3,4]:[30,60,90,120]]];
 const F={
  breast:()=>[['when'],['num','lm','Left side, minutes'],['num','rm','Right side, minutes']],
- bottle:()=>[['pick','milk','Milk',[['breast','Breast milk'],['formula','Formula']]],['num','amt','Amount, '+(us()?'ounces':'ml'),us()?[1,2,3,4]:[30,60,90,120]],['when']],
- pump:()=>[['num','amt','Amount, '+(us()?'ounces':'ml'),us()?[1,2,3,4]:[30,60,90,120]],['when']],
+ bottle:v=>[['pick','milk','Milk',[['breast','Breast milk'],['formula','Formula']]],...amt(v),['when']],
+ pump:v=>[...amt(v),['when']],
  diaper:()=>[['pick','kind','What',[['pee','Pee'],['poo','Poo'],['both','Both']]],['pick','color','Poo color',['Yellow','Green','Brown','Black','Red','White'].map(x=>[x.toLowerCase(),x])],['when']],
  sleep:()=>[['when','Fell asleep'],['dt','endAt','Woke up. Leave blank if still asleep']],
  med:()=>[['text','name','Medicine','meds'],['text','dose','Dose given'],['when']],
@@ -267,7 +269,7 @@ const F={
  tummy:()=>[['pick','spot','Where',[['person','On a person'],['floor','On the floor']]],['num','min','Minutes',[2,5,10,15]],['when']],bath:()=>[['when']],note:()=>[['when']]};
 function vals(e){const v={note:e.note||'',at:loc(e.at)};
  if(e.t==='breast'){v.lm=Math.round((e.L||0)/MIN)||'';v.rm=Math.round((e.R||0)/MIN)||''}
- if(e.ml!=null)v.amt=us()?Math.round(e.ml/ML*100)/100:Math.round(e.ml);
+ if(e.ml!=null)v.u=e.vu||unit0();if(e.ml!=null)v.amt=v.u==='oz'?Math.round(e.ml/ML*100)/100:Math.round(e.ml);
  if(e.t==='diaper'){v.kind=e.pee&&e.poo?'both':e.poo?'poo':'pee';v.color=e.color||''}
  if(e.t==='sleep')v.endAt=e.end?loc(e.end):'';
  if(e.t==='temp')v.deg=us()?r1(e.c*9/5+32):r1(e.c);
@@ -276,19 +278,19 @@ function vals(e){const v={note:e.note||'',at:loc(e.at)};
 const ymd=t=>loc(t).slice(0,10);
 function open_(t,id,v,past){
  const e=id&&E[id];if(id&&!e)return;if(e?.run){toast('Stop the timer first, then edit');return}
- v=v||(e?vals(e):t==='bottle'?{milk:ls.get('milk','breast')}:t==='diaper'?{kind:'pee'}:{});if(past&&v.day==null)v.day=past;form={t,id,past,at0:e?loc(e.at):''};$('dA').hidden=!past;$('okd').hidden=true;
+ v=v||(e?vals(e):t==='bottle'?{milk:ls.get('milk','breast')}:t==='diaper'?{kind:'pee'}:{});if(past&&v.day==null)v.day=past;if((t==='bottle'||t==='pump')&&!v.u)v.u=ls.get('vu',unit0());form={t,id,past,at0:e?loc(e.at):''};$('dA').hidden=!past;$('okd').hidden=true;
  $('dT').textContent=past?'Add older entry':(e?'Edit ':'Add ')+NAMES[t].toLowerCase();$('dD').hidden=!e;$('err').hidden=true;$('toast').hidden=true;
  const chips=(k,o)=>`<div class="chips">${o.map(([x,l])=>`<button type="button" data-k="${k}" data-v="${esc(x)}" aria-pressed="${String(v[k]??'')===String(x)}">${esc(l)}</button>`).join('')}</div>`;
  const inp=(k,l,x)=>`<label>${esc(l)}<input id="x_${k}" ${x} value="${esc(v[k]??'')}"></label>`;
- $('flds').innerHTML=(past?`<fieldset><legend>Type</legend><div class="chips">${Object.entries(NAMES).map(([k,l])=>`<button type="button" data-ty="${k}" aria-pressed="${k===t}">${l}</button>`).join('')}</div></fieldset>`:'')+[...(past?F[t]().sort((p,q)=>(q[0]==='when')-(p[0]==='when')):F[t]()),['text','note',t==='note'?'Note':'Note (optional)']].map(([y,k,l,o])=>
+ $('flds').innerHTML=(past?`<fieldset><legend>Type</legend><div class="chips">${Object.entries(NAMES).map(([k,l])=>`<button type="button" data-ty="${k}" aria-pressed="${k===t}">${l}</button>`).join('')}</div></fieldset>`:'')+[...(past?F[t](v).sort((p,q)=>(q[0]==='when')-(p[0]==='when')):F[t](v)),['text','note',t==='note'?'Note':'Note (optional)']].map(([y,k,l,o])=>
   y==='when'&&past?`<div class="row">${inp('day','Date',`type="date" max="${ymd(Date.now())}"`)}${inp('time',k||'Time','type="time"')}</div>`:
   y==='dt'&&past?inp('endT','Woke up','type="time"'):
   y==='when'?`<fieldset><legend>${esc(k||'When')}</legend>${e?'':chips('back',[[0,'Now'],[5,'5 min ago'],[15,'15 min ago'],[30,'30 min ago'],[60,'1 hour ago']])}<div style="margin-top:10px">${inp('at',e?'Time':'Or pick a time','type="datetime-local"')}</div></fieldset>`:
   y==='pick'?`<fieldset><legend>${esc(l)}</legend>${chips(k,o)}<input type="hidden" id="x_${k}" value="${esc(v[k]??'')}"></fieldset>`:
-  y==='num'?`<div>${inp(k,l,'type="number" inputmode="decimal" step="any" min="0"')}${o?chips(k,o.map(n=>[n,n])):''}</div>`:
+  y==='num'?`<div>${inp(k,l,'type="number" inputmode="decimal" step="any" min="0"')}${o?chips(k,o.map(n=>[n,n])):''}${k==='amt'?'<p class="sub" id="eq" aria-live="polite" style="margin-top:6px"></p>':''}</div>`:
   y==='dt'?inp(k,l,'type="datetime-local"'):inp(k,l,'type="text" autocomplete="off" maxlength="500"'+(o?` list="${o}"`:''))).join('')+'<input type="hidden" id="x_back" value="'+esc(v.back??0)+'">'+(t==='med'?`<datalist id="meds">${[...new Set(all().filter(x=>x.t==='med').map(x=>x.name))].map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`:'')+(t==='temp'?`<p class="warn" id="fev" role="alert" hidden>${FEV}</p>`:'');
  if(!e&&!past)press('back',v.at?'':String(v.back??0));
- if(!$('dlg').open)$('dlg').showModal();fevChk();
+ if(!$('dlg').open)$('dlg').showModal();fevChk();eqv();
 }
 const press=(k,v)=>document.querySelectorAll(`#flds [data-k="${k}"]`).forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===v)));
 const x=k=>$('x_'+k)?.value.trim()??'';
@@ -296,8 +298,12 @@ const num=k=>{const n=parseFloat(x(k));return isFinite(n)&&n>=0?n:0};
 const toC=n=>us()?(n-32)*5/9:n;
 const past_=()=>{if(!form?.past)return null;const n=new Date(x('day')+'T'+x('time')).getTime();return isFinite(n)?n:null};
 function fevChk(){const f=$('fev');if(f)f.hidden=!x('deg')||!fever({t:'temp',c:toC(num('deg')),at:past_()??Date.now()})}
-$('flds').onclick=ev=>{const ty=ev.target.closest('[data-ty]');if(ty){open_(ty.dataset.ty,null,{day:x('day'),time:x('time'),note:x('note'),milk:ls.get('milk','breast'),kind:'pee'},form.past);return}const b=ev.target.closest('[data-k]');if(!b)return;const k=b.dataset.k,i=$('x_'+k),off=k==='color'||k==='place';const nv=off&&i.value===b.dataset.v?'':b.dataset.v;i.value=nv;press(k,nv);if(k==='back')$('x_at').value=''};
-$('flds').oninput=ev=>{const k=ev.target.id.slice(2);if(k==='at')press('back',ev.target.value?'':x('back'));else press(k,ev.target.value);fevChk()};
+/* switching units starts the amount over, except that an amount already saved is converted */
+function swapUnit(u){const {t,id,past}=form,v=Object.fromEntries([...document.querySelectorAll('#flds input')].map(i=>[i.id.slice(2),i.value])),e=id&&E[id],n=parseFloat(v.amt),w=u==='oz'?'ml':'oz',keep=e&&vals(e).u===w&&n===vals(e).amt;
+ const back=e&&vals(e).u===u;v.u=u;v.amt=keep?(u==='oz'?Math.round(e.ml/ML*100)/100:Math.round(e.ml)):back&&n===(w==='oz'?Math.round(e.ml/ML*100)/100:Math.round(e.ml))?vals(e).amt:'';open_(t,id,v,past);press('u',u)}
+function eqv(){const q=$('eq');if(!q)return;const n=num('amt'),u=x('u');q.textContent=n?(u==='oz'?'About '+Math.round(n*ML)+' ml':'About '+r1(n/ML)+' oz'):''}
+$('flds').onclick=ev=>{const ty=ev.target.closest('[data-ty]');if(ty){open_(ty.dataset.ty,null,{day:x('day'),time:x('time'),note:x('note'),milk:ls.get('milk','breast'),kind:'pee'},form.past);return}const b=ev.target.closest('[data-k]');if(!b)return;const k=b.dataset.k,i=$('x_'+k),off=k==='color'||k==='place';const nv=off&&i.value===b.dataset.v?'':b.dataset.v;i.value=nv;press(k,nv);if(k==='back')$('x_at').value='';if(k==='u')swapUnit(nv);eqv()};
+$('flds').oninput=ev=>{const k=ev.target.id.slice(2);if(k==='at')press('back',ev.target.value?'':x('back'));else press(k,ev.target.value);fevChk();eqv()};
 const fail=m=>{$('err').textContent=m;$('err').hidden=false;$('err').scrollIntoView({block:'nearest'})};
 $('frm').onsubmit=ev=>{ev.preventDefault();const {t,id,at0,past}=form,more=ev.submitter===$('dA'),day0=x('day'),old=id&&E[id];
  let at=old&&x('at')===at0?old.at:x('at')?new Date(x('at')).getTime():Date.now()-num('back')*MIN;
@@ -305,7 +311,7 @@ $('frm').onsubmit=ev=>{ev.preventDefault();const {t,id,at0,past}=form,more=ev.su
  if(!isFinite(at))return fail('Pick a valid time.');if(at>Date.now()+MIN)return fail('That time is in the future.');if(past&&ageDays(at)<0)return fail("That is before the baby's date of birth.");
  const o={at};const note=x('note');
  if(t==='breast'){o.L=num('lm')*MIN;o.R=num('rm')*MIN;if(!o.L&&!o.R)return fail('Enter minutes for at least one side.');if(old){if(Math.round((old.L||0)/MIN)===num('lm'))o.L=old.L;if(Math.round((old.R||0)/MIN)===num('rm'))o.R=old.R}o.end=at+o.L+o.R}
- if(t==='bottle'||t==='pump'){if(!num('amt'))return fail('Enter an amount.');o.ml=us()?num('amt')*ML:num('amt')}
+ if(t==='bottle'||t==='pump'){if(!num('amt'))return fail('Enter an amount.');o.vu=x('u')==='ml'?'ml':'oz';o.ml=old&&old.ml&&vals(old).u===o.vu&&vals(old).amt===num('amt')?old.ml:o.vu==='oz'?num('amt')*ML:num('amt');if(o.ml>900)return fail('That is a very large amount. Check the number and whether it is ounces or milliliters.');ls.set('vu',o.vu)}
  if(t==='bottle'){o.milk=x('milk')||'breast';ls.set('milk',o.milk)}
  if(t==='diaper'){const k=x('kind');o.pee=k!=='poo';o.poo=k!=='pee';o.color=o.poo?x('color'):''}
  if(t==='sleep'){let z=x('endAt');if(past){if(!x('endT'))return fail('Enter the wake time.');let w=new Date(day0+'T'+x('endT'));if(w<=at)w.setDate(w.getDate()+1);z=loc(w.getTime())}o.end=z?(old?.end&&loc(old.end)===z?old.end:new Date(z).getTime()):null;if(o.end&&o.end<=at)return fail('Waking up has to be after falling asleep.');if(o.end>Date.now()+MIN)return fail('The wake time is in the future.');const r=running('sleep');if(!o.end&&r&&r.id!==id)return fail('A sleep is already running. Add a wake time.')}
@@ -327,7 +333,7 @@ function stats(a,b){const L=all(),d=L.filter(e=>e.at>=a&&e.at<b);const tm_=f=>d.
 function facts(){
  const L=all().sort((p,q)=>q.at-p.at),f=L.find(e=>e.t==='breast'||e.t==='bottle'),d=L.find(e=>e.t==='diaper'),s=L.find(e=>e.t==='sleep'),rs=running('sleep'),a=ageDays();
  $('bname').textContent=cfg().name||'Baby';$('age').textContent=a==null||a<0?'':a===0?'Born today':a<14?a+(a===1?' day old':' days old'):a<92?Math.floor(a/7)+' weeks'+(a%7?', '+a%7+(a%7===1?' day':' days'):'')+' old':Math.floor(a/30.44)+' months old';
- $('fFeed').textContent=f?(f.run?'Now':ago(f.at)):'None yet';$('fFeed2').textContent=f?(f.t==='bottle'?vol(f.ml)+' bottle':'Nursing')+', '+tm(f.at):'';
+ $('fFeed').textContent=f?(f.run?'Now':ago(f.at)):'None yet';$('fFeed2').textContent=f?(f.t==='bottle'?vol(f.ml,f.vu)+' bottle':'Nursing')+', '+tm(f.at):'';
  $('fDia').textContent=d?ago(d.at):'None yet';$('fDia2').textContent=d?title(d)+', '+tm(d.at):'';
  $('fSlpL').textContent=rs?'Asleep for':s?'Awake for':'Sleep';$('fSlp').textContent=rs?dur(Date.now()-rs.at):s?dur(Date.now()-s.end):'None yet';$('fSlp2').textContent=rs?'Since '+tm(rs.at):s?'Since '+tm(s.end):'';
  $('slpB').textContent=rs?'Woke up':'Fell asleep';
