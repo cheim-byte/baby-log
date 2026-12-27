@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Baby log</title>
-<meta name="claude:search" content="A shared newborn tracker for parents and caregivers. Tap to log nursing, bottles, pumping, pees, poos, sleep, medicine, temperature, weight and notes, see how long since the last one, add older entries by date, and review any week. Looks like a bassinet card on a pink and blue striped hospital blanket. It opens with a sample week that can be swapped for a real log. Also called a baby tracker, feeding log or diaper log.">
+<meta name="claude:search" content="A shared newborn tracker for parents and caregivers. Tap to log nursing, bottles, pumping, pees, poos, sleep, medicine, temperature, weight and notes, see how long since the last one, add older entries by date, review any week, and make a report for the doctor covering any stretch of days. Looks like a bassinet card on a pink and blue striped hospital blanket. It opens with a sample week that can be swapped for a real log. Also called a baby tracker, feeding log or diaper log.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Baby log"><meta name="referrer" content="no-referrer">
@@ -88,7 +88,11 @@ nav{position:fixed;z-index:3;inset:auto 0 0;background:var(--card);border-top:1p
 </style>
 <div id="week" hidden><section><div class="day"><button id="wPrev" aria-label="Previous week">&lsaquo;</button><h2 id="weekT">Last 7 days</h2><button id="wNext" aria-label="Next week">&rsaquo;</button></div><div class="mults" id="mults"></div></section>
 <section><h2>Weight and size</h2><div id="grow"></div></section>
-<section><h2>For the doctor</h2><p class="sub">Copies a plain text summary of the last 7 days, ready to paste into a message or read at a visit.</p><div class="chips"><button class="solid" id="cpSum">Copy summary</button><button id="cpCsv">Copy all entries as CSV</button></div></section></div>
+<section><h2>For the doctor</h2><p class="sub">Pick how far back to go. The report below is what gets sent or copied.</p>
+<div class="chips" id="rng"><button data-r="1">Today</button><button data-r="3">3 days</button><button data-r="7">7 days</button><button data-r="14">14 days</button><button data-r="30">30 days</button><button data-r="all">Since birth</button></div>
+<div class="row" style="margin-top:12px"><label>From<input id="rA" type="date"></label><label>To<input id="rB" type="date"></label></div>
+<div class="chips"><button class="solid" id="shSum" hidden>Send report</button><button id="cpSum">Copy report</button><button id="cpCsv">Copy entries as CSV</button></div>
+<p class="sub" id="rMsg" role="status" style="margin-top:12px"></p><div id="rep" class="box" style="margin-top:8px;white-space:pre-wrap;display:block;font-size:15px;overflow-wrap:anywhere"></div></section></div>
 <div id="set" hidden>
 <section><h2>Baby</h2><div class="box" style="margin-top:10px"><label>Name<input id="sName" autocomplete="off"></label><label>Date of birth<input id="sBorn" type="date"></label><label>Units<select id="sUnit"><option value="us">Ounces, pounds, °F</option><option value="m">Milliliters, kilograms, °C</option></select></label></div></section>
 <section><h2>This phone</h2><div class="box" style="margin-top:10px"><label id="meL">Your name on entries<input id="sMe" autocomplete="off"></label></div></section>
@@ -330,7 +334,7 @@ function runs(){const b=running('breast'),s=running('sleep');
  $('runs').innerHTML=(b?`<div class="run"><div>Nursing, ${b.run.s==='L'?'left':'right'} side<b id="tB"></b><span class="sub" id="tB2"></span></div><button class="line" style="border-color:currentColor" data-a="${b.run.s==='L'?'R':'L'}">Switch side</button><button class="solid" data-a="stop">Stop</button></div>`:'')+(s?`<div class="run sleep"><div>Asleep<b id="tS"></b></div><button class="solid" data-a="sleep">Woke up</button></div>`:'');tick()}
 function tick(){const b=running('breast'),s=running('sleep');if(b&&$('tB')){$('tB').textContent=clock(nurse(b,'L')+nurse(b,'R'));$('tB2').textContent='Left '+clock(nurse(b,'L'))+', right '+clock(nurse(b,'R'))}if(s&&$('tS'))$('tS').textContent=clock(Date.now()-s.at)}
 /* the live feed holds the newest entries, so older days are fetched when someone looks at them */
-const got={};function older(a,b){if(!db||demo||got[a+'-'+b])return;got[a+'-'+b]=1;db.collection('entries').where('at','>=',a-DAY).where('at','<',b).limit(1000).get().then(s=>{let ch=false;s.docs.forEach(d=>{if(!dirty[d.id]&&!store()[d.id]){store()[d.id]=d.data();ch=true}});if(ch){save();draw()}}).catch(()=>{delete got[a+'-'+b]})}
+const got={};function older(a,b){if(!db||demo||got[a+'-'+b])return;got[a+'-'+b]=1;loading++;db.collection('entries').where('at','>=',a-DAY).where('at','<',b).limit(1000).get().then(s=>{let ch=false;s.docs.forEach(d=>{if(!dirty[d.id]&&!store()[d.id]){store()[d.id]=d.data();ch=true}});if(ch){save();draw()}}).catch(()=>{delete got[a+'-'+b];toast('Could not load older entries. Check your connection.')}).finally(()=>{if(!--loading&&tab==='week')$('rMsg').textContent=''})}
 let weekOff=0;
 function day(){const a=dayStart(dayOff),b=dayStart(dayOff+1),w=b-a,L=all().filter(e=>e.at<b&&(e.t==='sleep'?(e.end||Date.now())>a:e.at>=a)).sort((p,q)=>q.at-p.at),s=stats(a,b);
  $('dayT').textContent=dayOff===0?'Today':dayOff===-1?'Yesterday':new Date(a).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'});$('next').disabled=dayOff>=0;if(document.activeElement!==$('jump'))$('jump').value=ymd(a);$('jump').max=ymd(Date.now());if(dayOff<0)older(a,b);
@@ -344,13 +348,34 @@ function week(){const D=[-6,-5,-4,-3,-2,-1,0].map(o=>o+weekOff*7).map(o=>({o,a:d
  $('mults').innerHTML=[['Feedings','feeds','--blue',v=>v],['By bottle, '+(us()?'ounces':'ml'),'ml','--blue',v=>us()?r1(v/ML):Math.round(v)],['Pees','pee','--peeD',v=>v],['Poos','poo','--pooD',v=>v],['Sleep, hours','sleep','--sleepD',v=>r1(v/HR)],['Nursing, minutes','nurse','--blue',v=>Math.round(v/MIN)]].map(([l,k,c,f])=>{const mx=Math.max(1e-9,...D.map(d=>d[k]));return `<div><h3 style="font-size:16px;font-weight:500">${l}</h3><div class="bars">${D.map(d=>`<div>${f(d[k])||''}<i style="height:${d[k]/mx*70}px;background:var(${c})"></i><span>${d.o?new Date(d.a).toLocaleDateString([],{weekday:'short'}):'Today'}</span></div>`).join('')}</div></div>`}).join('');
  const g=all().filter(e=>e.t==='grow').sort((p,q)=>p.at-q.at),w0=g.find(e=>e.kg);
  $('grow').innerHTML=g.slice().reverse().map(e=>{const p=e.kg&&w0&&e!==w0?(e.kg/w0.kg-1)*100:null;return `<div class="kv"><span>${new Date(e.at).toLocaleDateString([],{month:'short',day:'numeric'})}</span><span style="text-align:right"><b style="font-weight:500">${esc(detail(e))}</b>${p==null?'':`<br><span class="sub">${p>=0?'+':''}${p.toFixed(1)}% since first weight</span>`}</span></div>`}).join('')||'<p class="sub" style="margin-top:8px">Add a weight from the Log tab and changes show here.</p>'}
+/* doctor report for any stretch of days */
+let range=ls.get('range','7'),loading=0;
+const mid=v=>new Date(v+'T00:00').getTime();
+const offOf=t=>{const d=new Date(t);d.setHours(0,0,0,0);return Math.round((d-dayStart(0))/DAY)};
+function span(){let A,B=0;if(Array.isArray(range)){A=Math.min(0,offOf(mid(range[0])));B=Math.min(0,offOf(mid(range[1])))}
+ else if(range==='all'){const f=all().map(e=>e.at),b=cfg().born;A=Math.min(0,offOf(Math.min(Date.now(),...f,...(b?[mid(b)]:[]))))}else A=1-Number(range);
+ return{A,B,a:dayStart(A),b:dayStart(B+1)}}
+const inSpan=(a,b)=>all().filter(e=>e.at<b&&(e.at>=a||e.t==='sleep'&&(e.end||Date.now())>a)).sort((p,q)=>p.at-q.at);
+function reportText({A,B,a,b}){
+ const age=ageDays(),dl=t=>new Date(t).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'}),c=(n,w)=>n+' '+w+(n===1?'':'s'),L=inSpan(a,b),days=[];
+ for(let o=A;o<=B;o++){const x=dayStart(o),y=dayStart(o+1);days.push({o,x,any:L.some(e=>e.at<y&&(e.at>=x||e.t==='sleep'&&(e.end||Date.now())>x)),...stats(x,y)})}
+ let t=(cfg().name||'Baby')+(age!=null&&age>=0?', '+c(age,'day')+' old':'')+'\n'+dl(a)+(A===B?'':' to '+dl(dayStart(B)))+' ('+c(B-A+1,'day')+')';
+ const full=days.filter(d=>d.any&&d.o<0);
+ if(full.length>1){const m=k=>full.reduce((s,d)=>s+d[k],0)/full.length;t+=`\n\nAverage per day, over ${full.length} days with entries${B===0?', not counting today':''}\n${r1(m('feeds'))} feedings, ${Math.round(m('nurse')/MIN)} min nursing, ${vol(m('ml'))} by bottle\n${r1(m('pee'))} pees, ${r1(m('poo'))} poos, ${r1(m('sleep')/HR)} h sleep`}
+ t+='\n\nDay by day';for(const d of days)t+='\n'+dl(d.x)+(d.o===0?' (so far)':'')+': '+(d.any?`${c(d.feeds,'feeding')} (${Math.round(d.nurse/MIN)} min nursing, ${vol(d.ml)} bottle), ${c(d.pee,'pee')}, ${c(d.poo,'poo')}, ${r1(d.sleep/HR)} h sleep`:'nothing logged');
+ for(const [h,k] of[['Weight and size','grow'],['Temperature','temp'],['Medicine','med'],['Notes','note']]){const x=L.filter(e=>e.t===k);if(x.length)t+='\n\n'+h+'\n'+x.map(e=>new Date(e.at).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+': '+detail(e)).join('\n')}
+ return t}
+function report(){const s=span(),k=Array.isArray(range)?'':range;document.querySelectorAll('#rng button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.r===k)));
+ for(const [i,t] of[['rA',s.a],['rB',dayStart(s.B)]]){$(i).max=ymd(Date.now());if(document.activeElement!==$(i))$(i).value=ymd(t)}
+ for(let o=s.A;o<=s.B;o+=7)older(dayStart(o),dayStart(Math.min(o+7,s.B+1)));
+ $('rMsg').textContent=loading?'Loading older entries...':'';$('rep').textContent=reportText(s)}
 function settings(){const f=document.activeElement,s=(i,v)=>{if($(i)!==f)$(i).value=v};s('sName',cfg().name||'');s('sBorn',cfg().born||'');s('sUnit',cfg().unit||'us');s('sMe',me);
  $('meL').closest('section').hidden=!!conn;$('conn').hidden=inClaude||!!conn;$('inv').hidden=!conn;$('conn').style.display=$('conn').hidden?'none':'grid';
  $('shareT').textContent=inClaude?'In this version, people need a Claude account and an Editor invite from the Share menu. The version you host yourself needs only an invite link and a PIN.':conn?'Signed in as '+me+'. Everyone you invite sees the same log.':'Entries are only on this phone. Connect your Google Sheet once and you can invite others with a link.'}
 function draw(){facts();
  $('demoB').hidden=!demo;$('demoS').hidden=!inClaude||demo||tab!=='set';
  $('inInv').hidden=inClaude||!!conn;$('intro').hidden=demo||(conn&&!synced)||!!me&&!!cfg().name;$('introBaby').hidden=!!cfg().name;$('introBaby').style.display=$('introBaby').hidden?'none':'grid';if(me&&!$('inMe').value)$('inMe').value=me;$('inMe').parentNode.hidden=!!conn&&!!me;$('introH').textContent=$('introBaby').hidden?'Welcome. Who is logging?':'Set up the log';
- if(tab==='now'){runs();day()}else if(tab==='week')week();else settings()}
+ if(tab==='now'){runs();day()}else if(tab==='week'){week();report()}else settings()}
 function go(t){tab=t;for(const k of['now','week','set'])$(k).hidden=k!==t;document.querySelectorAll('nav button').forEach(b=>b.dataset.t===t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));draw();scrollTo(0,0)}
 
 /* wiring */
@@ -369,8 +394,12 @@ $('cInv').onchange=e=>{const c=fromLink(e.target.value);c?connect(c,true):toast(
 $('cOut').onclick=signOut;$('inInv').onclick=()=>go('set');
 const copy=async(t,m)=>{try{await navigator.clipboard.writeText(t);toast(m)}catch{toast('Copying was blocked by the browser')}};
 $('cpInv').onclick=async()=>{const url=location.href.split('#')[0]+'#join='+enc({u:conn.u,c:conn.c});if(navigator.share)try{await navigator.share({title:'Baby log',url});return}catch(x){if(x.name==='AbortError')return}copy(url,'Invite link copied')};
-$('cpSum').onclick=()=>{const a=ageDays();let t=(cfg().name||'Baby')+(a!=null&&a>=0?', '+a+' days old':'')+'\nLast 7 days\n';for(let o=-6;o<=0;o++){const s=stats(dayStart(o),dayStart(o+1));t+=`\n${new Date(dayStart(o)).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})}: ${s.feeds} feedings (${Math.round(s.nurse/MIN)} min nursing, ${vol(s.ml)} bottle), ${s.pee} pees, ${s.poo} poos, ${r1(s.sleep/HR)} h sleep`}const x=all().filter(e=>['temp','med','grow'].includes(e.t)&&e.at>=dayStart(-6)).sort((p,q)=>p.at-q.at);if(x.length)t+='\n\nMedicine, temperature, weight\n'+x.map(e=>new Date(e.at).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+': '+title(e)+' '+detail(e)).join('\n');copy(t,'Summary copied')};
-$('cpCsv').onclick=()=>{const q=s=>{s=String(s??'');if(/^[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};copy('Start,End,Type,Details,Logged by\n'+all().sort((p,r)=>p.at-r.at).map(e=>[loc(e.at).replace('T',' '),e.end?loc(e.end).replace('T',' '):'',title(e),detail(e),e.by].map(q).join(',')).join('\n'),'All entries copied')};
+const reportNow=()=>{if(loading){toast('Older entries are still loading. Try again in a moment.');return null}return $('rep').textContent};
+$('cpSum').onclick=()=>{const t=reportNow();if(t)copy(t,'Report copied')};
+if(navigator.share&&!inClaude){$('shSum').hidden=false;$('shSum').onclick=async()=>{const t=reportNow();if(t)try{await navigator.share({title:(cfg().name||'Baby')+' report',text:t})}catch(x){if(x.name!=='AbortError')copy(t,'Report copied')}}}
+$('cpCsv').onclick=()=>{if(!reportNow())return;const {a,b}=span(),q=s=>{s=String(s??'');if(/^[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};copy('Start,End,Type,Details,Logged by\n'+inSpan(a,b).map(e=>[loc(e.at).replace('T',' '),e.end?loc(e.end).replace('T',' '):'',title(e),detail(e),e.by].map(q).join(',')).join('\n'),'Entries copied')};
+$('rng').onclick=ev=>{const b=ev.target.closest('[data-r]');if(b){range=b.dataset.r;ls.set('range',range);report()}};
+for(const i of['rA','rB'])$(i).onchange=()=>{const A=$('rA').value,B=$('rB').value;if(!A||!B)return report();range=A<=B?[A,B]:[B,A];report()};
 setInterval(()=>{if(!document.hidden)tick()},1000);setInterval(()=>{if(!document.hidden)facts()},20000);
 const boot=d=>{d=d||{};if(d.tab)go(d.tab);else draw();if(d.form)open_(d.form.t,d.form.id,d.form.v,d.form.past);for(const i in d.keep||{})if($(i))$(i).value=d.keep[i]};
 self.claude?.hot?.snapshot?.(()=>({tab,keep:Object.fromEntries(['inName','inBorn','inMe'].map(i=>[i,$(i).value])),form:form&&{t:form.t,id:form.id,past:form.past,v:Object.fromEntries([...document.querySelectorAll('#flds input')].map(i=>[i.id.slice(2),i.value]))}}));
