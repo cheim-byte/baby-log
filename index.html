@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Baby log</title>
-<meta name="claude:search" content="A shared newborn tracker for parents and caregivers. Tap to log nursing, bottles, pumping, pees, poos, sleep, medicine, temperature, tummy time, weight and notes, see how long since the last one, add older entries by date, review any week, and make a report for the doctor covering any stretch of days. Looks like a bassinet card on a pink and blue striped hospital blanket. It opens with a sample week that can be swapped for a real log. Also called a baby tracker, feeding log or diaper log.">
+<meta name="claude:search" content="A shared newborn tracker for parents and caregivers. Tap to log nursing, bottles, pumping, pees, poos, sleep, medicine, temperature, tummy time, weight and notes, see how long since the last one, add older entries by date, review any week, and make a report for the doctor covering any stretch of days. Looks like a bassinet card on a striped hospital blanket. It opens with a sample week that can be swapped for a real log. It also has a calendar for appointments, birth certificate, Social Security, insurance and paperwork dates. Also called a baby tracker, feeding log or diaper log.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Baby log"><meta name="referrer" content="no-referrer">
@@ -57,6 +57,7 @@ h1{font-size:32px;line-height:1.05;font-weight:600;overflow-wrap:anywhere}
 <section id="intro" hidden><h2 id="introH">Set up the log</h2>
 <div id="introBaby" style="display:grid;gap:12px"><label>Baby's name<input id="inName" autocomplete="off"></label><label>Date of birth<input id="inBorn" type="date"></label></div>
 <label>Your name, as others will see it<input id="inMe" autocomplete="off" placeholder="Mom, Dad, Grandma"></label><button class="solid" id="inGo">Start logging</button><button class="line" id="inInv" hidden>I have an invite link</button></section>
+<div id="soon"></div>
 <div id="runs"></div>
 <section><h2>Feeding</h2><div class="g3">
 <button class="big f" data-a="L">Left breast<small id="nL">Start timer</small></button><button class="big f" data-a="R">Right breast<small id="nR">Start timer</small></button><button class="big f" data-f="bottle"><svg class="i" viewBox="0 0 24 24"><path d="M10 1h4v2.5l1 1.5H9l1-1.5zM8 6h8v2H8zM8 9h8l1 3v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9z"/></svg>Bottle</button></div></section>
@@ -94,6 +95,22 @@ nav{position:fixed;z-index:3;inset:auto 0 0;background:var(--card);border-top:1p
 <div class="row" style="margin-top:12px"><label>From<input id="rA" type="date"></label><label>To<input id="rB" type="date"></label></div>
 <div class="chips"><button class="solid" id="shSum" hidden>Send report</button><button id="cpSum">Copy report</button><button id="cpCsv">Copy entries as CSV</button></div>
 <p class="sub" id="rMsg" role="status" style="margin-top:12px"></p><div id="rep" class="box" style="margin-top:8px;white-space:pre-wrap;display:block;font-size:15px;overflow-wrap:anywhere"></div></section></div>
+<style>
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:10px;text-align:center}.cal span{font-size:13px;color:var(--dim)}
+.cal button{min-height:48px;border-radius:10px;padding:4px 0;display:flex;flex-direction:column;align-items:center;gap:3px;justify-content:center}.cal .now{font-weight:600;background:var(--feed)}.cal [aria-pressed=true]{outline:2.5px solid var(--go);outline-offset:-2px}
+.dots{display:flex;gap:3px;height:7px}.dots i{width:7px;height:7px;border-radius:50%}
+.ev{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:start;border-bottom:1px solid var(--line);padding:6px 0}.ev>button:last-child{text-align:left;padding:6px 0;display:block;width:100%}.ev b{font-weight:500}.ev span span{display:block;font-size:14px;color:var(--dim);overflow-wrap:anywhere}.ev i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px}
+.tick{width:44px;padding:0;display:grid;place-items:center}.tick svg{width:26px;height:26px}.done b{text-decoration:line-through;color:var(--dim)}.late{color:light-dark(#b3122f,#ff9cad)!important}
+.sug{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.sug a{color:inherit}
+</style>
+<div id="cal" hidden>
+<section><div class="day"><button id="mPrev" aria-label="Previous month">&lsaquo;</button><h2 id="monT"></h2><button id="mNext" aria-label="Next month">&rsaquo;</button></div><div class="cal" id="grid"></div>
+<button class="solid" id="evNew" style="width:100%;margin-top:14px">Add a date</button></section>
+<section><h2 id="evH">Coming up</h2><button class="line" id="evAll" hidden style="margin-top:8px">Show all dates</button><div id="evL" style="margin-top:6px"></div></section>
+<section id="sugS"><h2>Suggested dates</h2><p class="sub" id="sugT"></p>
+<div class="chips" id="insK" role="group" aria-label="Baby's health insurance"><button data-i="job">Job health plan</button><button data-i="market">Marketplace plan</button><button data-i="medicaid">Medicaid or CHIP</button></div>
+<div id="sugL" style="margin-top:6px"></div><button class="line" id="sugA" style="margin-top:12px">Add all of these</button></section>
+<p class="sub" style="margin-top:20px">This app can't send reminders. Open a date and add it to your phone's calendar to get an alert.</p></div>
 <div id="set" hidden>
 <section><h2>Baby</h2><div class="box" style="margin-top:10px"><label>Name<input id="sName" autocomplete="off"></label><label>Date of birth<input id="sBorn" type="date"></label><label>Units for totals and other entries<select id="sUnit"><option value="us">Ounces, pounds, °F</option><option value="m">Milliliters, kilograms, °C</option></select></label></div></section>
 <section><h2>This phone</h2><div class="box" style="margin-top:10px"><label id="meL">Your name on entries<input id="sMe" autocomplete="off"></label></div></section>
@@ -103,7 +120,7 @@ nav{position:fixed;z-index:3;inset:auto 0 0;background:var(--card);border-top:1p
 <div style="text-align:center;margin-top:22px"><button class="line" id="demoS" hidden>View sample data</button></div>
 <p class="sub" id="sync" role="status" style="margin-top:22px;text-align:center"></p>
 </main>
-<nav><button data-t="now" aria-current="page">Log</button><button data-t="week">Week</button><button data-t="set">Settings</button></nav>
+<nav><button data-t="now" aria-current="page">Log</button><button data-t="week">Week</button><button data-t="cal">Dates</button><button data-t="set">Settings</button></nav>
 <style>
 .ok{background:var(--feed);padding:12px;border-radius:10px}
 dialog{width:min(480px,100%);max-width:100%;max-height:92dvh;margin:auto auto 0;border:0;border-radius:20px 20px 0 0;background:var(--card);color:var(--ink);padding:20px 18px calc(20px + env(safe-area-inset-bottom,0px));overflow:auto}dialog::backdrop{background:#0b0e1fa0}
@@ -113,6 +130,13 @@ dialog form{display:grid;gap:16px}dialog fieldset{border:0;padding:0;margin:0}le
 #toast{position:fixed;z-index:4;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom,0px));width:min(440px,calc(100% - 24px));background:var(--go);color:var(--ongo);border-radius:14px;padding:6px 8px 6px 16px;display:flex;align-items:center;gap:4px}#toast span{flex:1}#toast button{font-weight:600;padding:0 10px;text-decoration:underline}
 </style>
 <dialog id="dlg" aria-labelledby="dT"><form id="frm" novalidate><h2 id="dT"></h2><p id="okd" class="ok" role="status" hidden></p><div id="flds" style="display:grid;gap:16px"></div><p id="err" class="warn" role="alert" hidden></p><div class="row"><button type="button" class="line" id="dX">Cancel</button><button class="solid" id="dS">Save</button></div><button class="line" id="dA" hidden>Save and add another</button><button type="button" id="dD" style="text-decoration:underline">Delete this entry</button></form></dialog>
+<dialog id="evD" aria-labelledby="evDT"><form id="evF" novalidate><h2 id="evDT"></h2>
+<label>What is it<input id="evTi" autocomplete="off" maxlength="120" placeholder="Checkup with the pediatrician"></label>
+<label>Type<select id="evC"><option value="appt">Appointment</option><option value="birth">Birth certificate</option><option value="ssn">Social Security</option><option value="ins">Insurance</option><option value="paper">Paperwork</option></select></label>
+<div class="row"><label>Date<input id="evDa" type="date"></label><label>Time (optional)<input id="evTm" type="time"></label></div>
+<label>Place (optional)<input id="evP" autocomplete="off" maxlength="200"></label><label>Note (optional)<input id="evN" autocomplete="off" maxlength="500"></label>
+<p class="warn" id="evE" role="alert" hidden></p><div class="row"><button type="button" class="line" id="evX">Cancel</button><button class="solid">Save</button></div>
+<div id="evO" hidden style="display:grid;gap:10px"><a class="line" id="evG" target="_blank" rel="noopener" style="display:grid;place-items:center;min-height:44px;border-radius:12px;color:inherit;text-decoration:none">Add to Google Calendar</a><button type="button" class="line" id="evI">Add to Apple or another calendar</button><button type="button" id="evR" style="text-decoration:underline">Delete this date</button></div></form></dialog>
 <div id="toast" role="status" hidden></div>
 <script>
 {
@@ -126,7 +150,7 @@ let demo=false,real=null;const store=()=>demo?real:E;
 const save=()=>{ls.set('entries',store());ls.set('dirty',dirty)};
 const cfg=()=>E.cfg&&!E.cfg.del?E.cfg:{};
 const us=()=>cfg().unit!=='m';
-const all=()=>Object.values(E).filter(e=>e.t!=='cfg'&&!e.del&&e.at);
+const all=()=>Object.values(E).filter(e=>e.t!=='cfg'&&e.t!=='event'&&!e.del&&e.at);
 const r1=x=>Math.round(x*10)/10;
 const ML=29.5735,LB=.45359237;
 const unit0=()=>us()?'oz':'ml';
@@ -147,9 +171,10 @@ const nurse=(e,s)=>(e[s]||0)+(e.run&&e.run.s===s?Date.now()-e.run.from:0);
 const COL={breast:'--blue',bottle:'--blue',pump:'--blue',sleep:'--sleepD',diaper:'--peeD'};
 document.documentElement.style.setProperty('--sleepD','light-dark(#6a66d9,#9a97f5)');document.documentElement.style.setProperty('--peeD','light-dark(#e2ab00,#f0c43a)');document.documentElement.style.setProperty('--pooD','light-dark(#8f5c2c,#c78e58)');
 const color=e=>e.t==='diaper'&&!e.pee?'var(--pooD)':e.t==='diaper'&&e.poo?'linear-gradient(90deg,var(--peeD) 50%,var(--pooD) 50%)':`var(${COL[e.t]||'--pink'})`;
-const NAMES={breast:'Nursing',bottle:'Bottle',pump:'Pumping',diaper:'Diaper',sleep:'Sleep',med:'Medicine',temp:'Temperature',grow:'Weight and size',tummy:'Tummy time',bath:'Bath',note:'Note'};
+const NAMES={breast:'Nursing',bottle:'Bottle',pump:'Pumping',diaper:'Diaper',sleep:'Sleep',med:'Medicine',temp:'Temperature',grow:'Weight and size',tummy:'Tummy time',bath:'Bath',note:'Note',event:'Date'};
 const title=e=>e.t==='diaper'?(e.pee&&e.poo?'Pee and poo':e.poo?'Poo':'Pee'):NAMES[e.t]||'Entry';
 const detail=e=>{const p=[];
+ if(e.t==='event')return[e.title,e.day,e.time,e.place,e.done?'done':'',e.note].filter(Boolean).join(', ');
  if(e.t==='breast'){if(nurse(e,'L')>=1)p.push('Left '+dur(nurse(e,'L')).trim());if(nurse(e,'R')>=1)p.push('Right '+dur(nurse(e,'R')).trim());if(e.run)p.push('in progress')}
  if(e.t==='bottle')p.push(vol(e.ml,e.vu),e.milk==='formula'?'formula':'breast milk');
  if(e.t==='pump')p.push(vol(e.ml,e.vu));
@@ -222,6 +247,7 @@ async function startSync(){
   const bad=()=>setSync('Sharing is not reachable. Entries are safe on this phone.');
   db.doc('meta/cfg').onSnapshot(take,bad);
   db.collection('entries').orderBy('at','desc').limit(1000).onSnapshot(take,bad);
+  db.collection('entries').where('t','==','event').limit(500).onSnapshot(take,bad);
   db.collection('entries').where('t','==','grow').limit(500).onSnapshot(take,bad);
   if(Object.keys(dirty).length)push();
  }else{conn=ls.get('conn',null);const h0=fromLink(location.hash);if(h0||conn)connect(h0||conn,!!h0);else push();
@@ -242,7 +268,8 @@ function sample(){let q=7;const rnd=(a,b)=>{q=(q*16807)%2147483647;return a+(b-a
   const a=t+f+rnd(12,40)*MIN,z=a+rnd(65,125)*MIN;add('sleep',a,{end:z<=now?z:null});t=z+rnd(2,10)*MIN}
  for(let d=-6;d<=0;d++){const D=dayStart(d);add('pump',D+10.3*HR,{ml:Math.round(rnd(8,14))/4*ML});add('med',D+9*HR,{name:'Vitamin D drops',dose:'as directed'});add('tummy',D+15.2*HR,{min:Math.round(rnd(2,5)),spot:d%2?'floor':'person'})}
  add('grow',dayStart(-6)+11*HR,{kg:(7+2/16)*LB,len:20*2.54,head:13.75*2.54});add('grow',dayStart(-3)+11*HR,{kg:(7+6/16)*LB});add('grow',dayStart(0)+9.5*HR,{kg:(7+9/16)*LB});
- add('temp',dayStart(-2)+20*HR,{c:(98.6-32)*5/9,place:'rectal'});add('bath',dayStart(-1)+18.5*HR,{note:'Sponge bath'});add('note',dayStart(0)+11*HR,{note:'Pediatrician visit, all looked good'});return S}
+ add('temp',dayStart(-2)+20*HR,{c:(98.6-32)*5/9,place:'rectal'});add('bath',dayStart(-1)+18.5*HR,{note:'Sponge bath'});add('note',dayStart(0)+11*HR,{note:'Pediatrician visit, all looked good'});
+ const ev=(o,cat,title,time,done)=>{const id='sample'+n++,day=ymd(dayStart(o));S[id]={id,t:'event',cat,title,day,time,done,by:'Mom',at:new Date(day+'T'+(time||'12:00')).getTime()}};ev(-4,'appt','First checkup','10:30',true);ev(4,'appt','Weight check','09:15',false);ev(12,'birth','Order certified copies','',false);ev(21,'ins','Last day to add the baby to a job health plan','',false);return S}
 function setDemo(on){if(on===demo)return;if(on){real=E;E=sample();demo=true}else{E=real;real=null;demo=false}dayOff=0;$('toast').hidden=true;setSync(status);draw()}
 
 /* one-tap actions */
@@ -285,7 +312,7 @@ function open_(t,id,v,past){
  $('dT').textContent=past?'Add older entry':(e?'Edit ':'Add ')+NAMES[t].toLowerCase();$('dD').hidden=!e;$('err').hidden=true;$('toast').hidden=true;
  const chips=(k,o)=>`<div class="chips">${o.map(([x,l])=>`<button type="button" data-k="${k}" data-v="${esc(x)}" aria-pressed="${String(v[k]??'')===String(x)}">${esc(l)}</button>`).join('')}</div>`;
  const inp=(k,l,x)=>`<label>${esc(l)}<input id="x_${k}" ${x} value="${esc(v[k]??'')}"></label>`;
- $('flds').innerHTML=(past?`<fieldset><legend>Type</legend><div class="chips">${Object.entries(NAMES).map(([k,l])=>`<button type="button" data-ty="${k}" aria-pressed="${k===t}">${l}</button>`).join('')}</div></fieldset>`:'')+[...(past?F[t](v).sort((p,q)=>(q[0]==='when')-(p[0]==='when')):F[t](v)),['text','note',t==='note'?'Note':'Note (optional)']].map(([y,k,l,o])=>
+ $('flds').innerHTML=(past?`<fieldset><legend>Type</legend><div class="chips">${Object.entries(NAMES).filter(([k])=>F[k]).map(([k,l])=>`<button type="button" data-ty="${k}" aria-pressed="${k===t}">${l}</button>`).join('')}</div></fieldset>`:'')+[...(past?F[t](v).sort((p,q)=>(q[0]==='when')-(p[0]==='when')):F[t](v)),['text','note',t==='note'?'Note':'Note (optional)']].map(([y,k,l,o])=>
   y==='when'&&past?`<div class="row">${inp('day','Date',`type="date" max="${ymd(Date.now())}"`)}${inp('time',k||'Time','type="time"')}</div>`:
   y==='dt'&&past?inp('endT','Woke up','type="time"'):
   y==='when'?`<fieldset><legend>${esc(k||'When')}</legend>${e?'':chips('back',[[0,'Now'],[5,'5 min ago'],[15,'15 min ago'],[30,'30 min ago'],[60,'1 hour ago']])}<div style="margin-top:10px">${inp('at',e?'Time':'Or pick a time','type="datetime-local"')}</div></fieldset>`:
@@ -382,21 +409,75 @@ function report(){const s=span(),k=Array.isArray(range)?'':range;document.queryS
  for(const [i,t] of[['rA',s.a],['rB',dayStart(s.B)]]){$(i).max=ymd(Date.now());if(document.activeElement!==$(i))$(i).value=ymd(t)}
  for(let o=s.A;o<=s.B;o+=7)older(dayStart(o),dayStart(Math.min(o+7,s.B+1)));
  $('rMsg').textContent=loading?'Loading older entries...':'';$('rep').textContent=reportText(s)}
+/* dates: appointments, birth certificate, Social Security, insurance and paperwork */
+const CAT={appt:['Appointment','--blue'],birth:['Birth certificate','--pink'],ssn:['Social Security','--sleepD'],ins:['Insurance','--peeD'],paper:['Paperwork','--pooD']};
+const events=()=>Object.values(E).filter(e=>e.t==='event'&&!e.del&&/^\d{4}-\d\d-\d\d$/.test(e.day)).sort((a,b)=>(a.day+(a.time||'99')).localeCompare(b.day+(b.time||'99')));
+let calOff=0,calDay='',evId=null,ins=ls.get('ins','');
+const today=()=>ymd(Date.now());
+const daysTo=d=>Math.round((mid(d)-dayStart(0))/DAY);
+const when=e=>{const n=daysTo(e.day),d=new Date(mid(e.day)).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'}),t=e.time?' at '+tm(new Date(e.day+'T'+e.time).getTime()):'';return d+t+(e.done?', done':n===0?', today':n===1?', tomorrow':n>1?', in '+n+' days':', '+-n+(n===-1?' day':' days')+' ago')};
+const late=e=>!e.done&&daysTo(e.day)<0;
+const plus=(b,n,mo)=>{const [y,m,d]=b.split('-').map(Number);let x;if(mo){const last=new Date(y,m-1+n+1,0).getDate();x=new Date(y,m-1+n,Math.min(d,last))}else x=new Date(y,m-1,d+n);return ymd(x.getTime()+12*HR)};
+const U={ssa:'https://www.ssa.gov/faqs/en/questions/KA-01969.html',dol:'https://www.dol.gov/node/63379',hc:'https://www.healthcare.gov/what-if-im-pregnant-or-plan-to-get-pregnant/',well:'https://www.marchofdimes.org/find-support/topics/parenthood/your-babys-checkups'};
+function suggest(){const b=cfg().born;if(!b)return[];const o=[],a=(k,cat,title,day,why,src,hard)=>o.push({k,cat,title,day,why,src,hard});
+ a('c5','appt','First checkup',plus(b,5),'Due at 3 to 5 days old. Your doctor may set a different day.',U.well);
+ if(ins==='job')a('ij','ins','Last day to add the baby to a job health plan',plus(b,30),'Ask within 30 days of birth and coverage goes back to the birth date. Call HR early and confirm the exact cutoff.',U.dol,1);
+ if(ins==='market')a('im','ins','Last day to add the baby to a Marketplace plan',plus(b,60),'You have 60 days from the birth, and coverage can go back to the birth date.',U.hc,1);
+ if(ins==='medicaid')a('ic','ins','Tell Medicaid or CHIP about the birth',plus(b,10),'If mom had Medicaid at the birth, the baby is enrolled automatically. Confirm it with the state office.',U.hc);
+ a('b1','birth','Check that the hospital sent in the birth registration',plus(b,10),'Ask the hospital birth records office, and check the spelling of the name.');
+ a('b2','birth','Order certified copies of the birth certificate',plus(b,21),'Timing and cost depend on the state where the baby was born.');
+ a('s1','ssn','Watch the mail for the Social Security card',plus(b,28),'If you applied at the hospital, the national average is 2 weeks to process, then up to 2 weeks in the mail.',U.ssa);
+ a('s2','ssn','Call Social Security if no card has come',plus(b,56),'Some states take up to 6 weeks before mailing. Call 1-800-772-1213.',U.ssa);
+ for(const m of[1,2,4,6,9,12])a('c'+m+'m','appt',m+'-month checkup',plus(b,m,1),'Standard checkup age. Book it, then change this to the real date and time.',U.well);
+ const have=new Set(events().map(e=>e.src));return o.filter(x=>!have.has(x.k))}
+const evRow=e=>`<div class="ev${e.done?' done':''}"><button class="tick" data-tick="${esc(e.id)}" aria-pressed="${!!e.done}" aria-label="${e.done?'Mark not done':'Mark done'}: ${esc(e.title)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9.500"/>${e.done?'<path d="M7.500 12.500l3 3 6-6.500"/>':''}</svg></button><button data-ev="${esc(e.id)}"><span><b><i style="background:var(${(CAT[e.cat]||CAT.paper)[1]})"></i>${esc(e.title)}</b><span class="${late(e)?'late':''}">${esc(when(e))}</span><span>${esc([(CAT[e.cat]||CAT.paper)[0],e.place,e.note].filter(Boolean).join(', '))}</span></span></button></div>`;
+function soon(){const L=events().filter(e=>!e.done&&daysTo(e.day)<=7);$('soon').innerHTML=L.length?`<section style="margin-top:18px"><h2>Dates to know</h2>${L.slice(0,3).map(evRow).join('')}${L.length>3?`<button class="line" data-t="cal" style="margin-top:10px">See ${L.length-3} more</button>`:''}</section>`:''}
+function dates(){const n=new Date(),f=new Date(n.getFullYear(),n.getMonth()+calOff,1),y=f.getFullYear(),m=f.getMonth(),N=new Date(y,m+1,0).getDate(),L=events(),by={};for(const e of L)(by[e.day]??=[]).push(e);
+ $('monT').textContent=f.toLocaleDateString([],{month:'long',year:'numeric'});
+ let h=['S','M','T','W','T','F','S'].map(d=>`<span aria-hidden="true">${d}</span>`).join('')+'<span></span>'.repeat(f.getDay());
+ for(let d=1;d<=N;d++){const k=y+'-'+String(m+1).padStart(2,'0')+'-'+String(d).padStart(2,'0'),x=by[k]||[];h+=`<button data-day="${k}" class="${k===today()?'now':''}" aria-pressed="${k===calDay}" aria-label="${new Date(y,m,d).toLocaleDateString([],{month:'long',day:'numeric'})}, ${x.length} dates">${d}<span class="dots">${x.slice(0,4).map(e=>`<i style="background:var(${(CAT[e.cat]||CAT.paper)[1]})"></i>`).join('')}</span></button>`}
+ $('grid').innerHTML=h;
+ const S=calDay?L.filter(e=>e.day===calDay):[...L.filter(e=>!e.done),...L.filter(e=>e.done).reverse()];
+ $('evH').textContent=calDay?new Date(mid(calDay)).toLocaleDateString([],{weekday:'long',month:'long',day:'numeric'}):'Coming up';$('evAll').hidden=!calDay;
+ $('evL').innerHTML=S.map(evRow).join('')||`<p class="sub" style="padding:10px 0">${calDay?'Nothing on this day. Tap Add a date to put something here.':'No dates yet. Add your own, or start with the suggested ones below.'}</p>`;
+ const G=suggest(),born=cfg().born;$('sugS').hidden=!!born&&!!ins&&!G.length;$('sugA').hidden=!G.length;$('insK').hidden=!born;
+ $('sugT').textContent=born?(ins?'Worked out from the date of birth. Nothing is added until you tap Add.':'Pick the baby\'s insurance to include its deadline. Nothing is added until you tap Add.'):'Add the date of birth in Settings and suggested dates show up here.';
+ document.querySelectorAll('#insK button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.i===ins)));
+ $('sugL').innerHTML=G.map(g=>`<div class="sug"><div><b style="font-weight:500">${esc(g.title)}</b><br><span class="sub">${new Date(mid(g.day)).toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'})}, ${g.hard?'<b>deadline</b>':'suggested date'}. ${esc(g.why)}${g.src?` <a href="${g.src}" target="_blank" rel="noopener">Source</a>`:''}</span></div><button class="line" data-sug="${g.k}" aria-label="Add: ${esc(g.title)}">Add</button></div>`).join('')}
+const mkEv=o=>({...mk('event',o),at:new Date(o.day+'T'+(o.time||'12:00')).getTime()});
+const addSug=g=>{const e=mkEv({cat:g.cat,title:g.title,day:g.day,time:'',place:'',note:g.why,src:g.k,done:false});put(e);return e};
+function openEv(id,day,v){const e=id&&E[id];evId=e?id:null;v=v||(e?{evTi:e.title,evC:e.cat,evDa:e.day,evTm:e.time,evP:e.place,evN:e.note}:{evC:'appt',evDa:day||''});for(const i of['evTi','evC','evDa','evTm','evP','evN'])$(i).value=v[i]??(i==='evC'?'appt':'');
+ $('evDT').textContent=e?'Edit date':'Add a date';$('evE').hidden=true;$('toast').hidden=true;$('evO').hidden=!e;$('evO').style.display=e?'grid':'none';$('evI').hidden=inClaude;
+ if(e){const z=e.day.replace(/-/g,''),st=e.time?z+'T'+e.time.replace(':','')+'00':z,en=e.time?icsT(new Date(e.day+'T'+e.time).getTime()+HR):plus(e.day,1).replace(/-/g,'');$('evG').href='https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:e.title,dates:st+'/'+en,location:e.place||''})}
+ if(!$('evD').open)$('evD').showModal()}
+const icsT=t=>loc(t).replace(/[-:]/g,'')+'00';
+function ics(e){const q=x=>String(x||'').replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/([,;])/g,'\\$1'),z=e.day.replace(/-/g,'');return['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Baby log//EN','BEGIN:VEVENT','UID:'+e.id+'@baby-log','DTSTAMP:'+new Date().toISOString().replace(/[-:]|\.\d+/g,''),...(e.time?['DTSTART:'+z+'T'+e.time.replace(':','')+'00','DTEND:'+icsT(new Date(e.day+'T'+e.time).getTime()+HR)]:['DTSTART;VALUE=DATE:'+z,'DTEND;VALUE=DATE:'+plus(e.day,1).replace(/-/g,'')]),'SUMMARY:'+q(e.title),'LOCATION:'+q(e.place),'DESCRIPTION:'+q(e.note),'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+q(e.title),'TRIGGER:'+(e.time?'-P1D':'-PT15H'),'END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n')}
 function settings(){const f=document.activeElement,s=(i,v)=>{if($(i)!==f)$(i).value=v};s('sName',cfg().name||'');s('sBorn',cfg().born||'');s('sUnit',cfg().unit||'us');s('sMe',me);
  $('meL').closest('section').hidden=!!conn;$('conn').hidden=inClaude||!!conn;$('inv').hidden=!conn;$('conn').style.display=$('conn').hidden?'none':'grid';
  const ren=conn&&conn.k&&team;$('ren').hidden=!ren;$('ren').style.display=ren?'grid':'none';
  if(ren&&f!==$('rnF')){const old=team.boss?all().map(e=>e.by).filter(Boolean):[],names=[...new Set([me,...(team.boss?team.people:[]),...old])],was=$('rnF').value;$('rnF').replaceChildren(...names.map(n=>new Option(n===me?n+' (you)':team.people.includes(n)?n:n+' (only on old entries)',n)));if(names.includes(was))$('rnF').value=was}
  $('shareT').textContent=inClaude?'In this version, people need a Claude account and an Editor invite from the Share menu. The version you host yourself needs only an invite link and a PIN.':conn?'Signed in as '+me+'. Everyone you invite sees the same log.':'Entries are only on this phone. Connect your Google Sheet once and you can invite others with a link.'}
-function draw(){facts();
+function draw(){facts();soon();
  $('demoB').hidden=!demo;$('demoS').hidden=!inClaude||demo||tab!=='set';
  $('inInv').hidden=inClaude||!!conn;$('intro').hidden=demo||(conn&&!synced)||!!me&&!!cfg().name;$('introBaby').hidden=!!cfg().name;$('introBaby').style.display=$('introBaby').hidden?'none':'grid';if(me&&!$('inMe').value)$('inMe').value=me;$('inMe').parentNode.hidden=!!conn&&!!me;$('introH').textContent=$('introBaby').hidden?'Welcome. Who is logging?':'Set up the log';
- if(tab==='now'){runs();day()}else if(tab==='week'){week();report()}else settings()}
-function go(t){tab=t;for(const k of['now','week','set'])$(k).hidden=k!==t;document.querySelectorAll('nav button').forEach(b=>b.dataset.t===t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));draw();scrollTo(0,0)}
+ if(tab==='now'){runs();day()}else if(tab==='week'){week();report()}else if(tab==='cal')dates();else settings()}
+function go(t){tab=t;for(const k of['now','week','cal','set'])$(k).hidden=k!==t;document.querySelectorAll('nav button').forEach(b=>b.dataset.t===t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));draw();scrollTo(0,0)}
 
 /* wiring */
 $('demoX').onclick=()=>{ls.set('demo',false);setDemo(false);go('now')};$('demoS').onclick=()=>{ls.set('demo',true);setDemo(true);go('now')};
 document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;const d=b.dataset;if(d.a)act(d.a);else if(d.f)open_(d.f,null,d.spot?{spot:d.spot}:undefined);else if(d.p)$('older').click();else if(d.e)open_(E[d.e].t,d.e);else if(d.t)go(d.t)});
 $('prev').onclick=()=>{dayOff--;day()};$('next').onclick=()=>{if(dayOff<0)dayOff++;day()};
+$('mPrev').onclick=()=>{calOff--;calDay='';dates()};$('mNext').onclick=()=>{calOff++;calDay='';dates()};$('evAll').onclick=()=>{calDay='';dates()};
+$('grid').onclick=ev=>{const b=ev.target.closest('[data-day]');if(b){calDay=calDay===b.dataset.day?'':b.dataset.day;dates()}};
+$('evNew').onclick=()=>openEv(null,calDay);$('evX').onclick=()=>$('evD').close();
+$('insK').onclick=ev=>{const b=ev.target.closest('[data-i]');if(b){ins=ins===b.dataset.i?'':b.dataset.i;ls.set('ins',ins);dates()}};
+$('sugL').onclick=ev=>{const b=ev.target.closest('[data-sug]'),g=b&&suggest().find(x=>x.k===b.dataset.sug);if(g){const e=addSug(g);toast('Added to dates',[['Edit',()=>openEv(e.id)],undo(e)])}};
+$('sugA').onclick=()=>{const L=suggest().map(addSug);toast(L.length+' dates added',[['Undo',()=>L.forEach(e=>put({...E[e.id],del:true}))]])};
+document.addEventListener('click',ev=>{const k=ev.target.closest('[data-tick]'),v=ev.target.closest('[data-ev]');if(k){const e=E[k.dataset.tick];put({...e,done:!e.done});toast(e.done?'Marked not done':'Marked done',[['Undo',()=>put(e)]])}else if(v)openEv(v.dataset.ev)});
+$('evF').onsubmit=ev=>{ev.preventDefault();const ti=$('evTi').value.trim(),day=$('evDa').value,bad=!ti?'Say what it is.':!/^\d{4}-\d\d-\d\d$/.test(day)?'Pick a date.':'';if(bad){$('evE').textContent=bad;$('evE').hidden=false;return}
+ const o={title:ti,cat:$('evC').value,day,time:$('evTm').value,place:$('evP').value.trim(),note:$('evN').value.trim()},old=evId&&E[evId],e=old?{...old,...o,at:new Date(day+'T'+(o.time||'12:00')).getTime()}:mkEv({...o,done:false});$('evD').close();put(e);toast(old?'Date updated':'Date added',old?[['Undo',()=>put(old)]]:[undo(e)])};
+$('evR').onclick=()=>{const e=E[evId];$('evD').close();put({...e,del:true});toast('Date deleted',[['Undo',()=>put(e)]])};
+$('evI').onclick=()=>{const u=URL.createObjectURL(new Blob([ics(E[evId])],{type:'text/calendar'})),a=document.createElement('a');a.href=u;a.download='baby-date.ics';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)};
 $('jump').onchange=e=>{if(!e.target.value)return day();dayOff=Math.min(0,Math.round((new Date(e.target.value+'T00:00')-dayStart(0))/DAY));day()};
 $('older').onclick=()=>open_('diaper',null,{kind:'pee',milk:ls.get('milk','breast')},ymd(dayStart(dayOff||-1)));
 $('wPrev').onclick=()=>{weekOff--;week()};$('wNext').onclick=()=>{if(weekOff<0)weekOff++;week()};
@@ -416,8 +497,8 @@ $('cpCsv').onclick=()=>{if(!reportNow())return;const {a,b}=span(),q=s=>{s=String
 $('rng').onclick=ev=>{const b=ev.target.closest('[data-r]');if(b){range=b.dataset.r;ls.set('range',range);report()}};
 for(const i of['rA','rB'])$(i).onchange=()=>{const A=$('rA').value,B=$('rB').value;if(!A||!B)return report();range=A<=B?[A,B]:[B,A];report()};
 setInterval(()=>{if(!document.hidden)tick()},1000);setInterval(()=>{if(!document.hidden)facts()},20000);
-const boot=d=>{d=d||{};if(d.tab)go(d.tab);else draw();if(d.form)open_(d.form.t,d.form.id,d.form.v,d.form.past);for(const i in d.keep||{})if($(i))$(i).value=d.keep[i]};
-self.claude?.hot?.snapshot?.(()=>({tab,keep:Object.fromEntries(['inName','inBorn','inMe'].map(i=>[i,$(i).value])),form:form&&{t:form.t,id:form.id,past:form.past,v:Object.fromEntries([...document.querySelectorAll('#flds input')].map(i=>[i.id.slice(2),i.value]))}}));
+const boot=d=>{d=d||{};if(d.tab)go(d.tab);else draw();if(d.form)open_(d.form.t,d.form.id,d.form.v,d.form.past);for(const i in d.keep||{})if($(i))$(i).value=d.keep[i];if(d.ev)openEv(d.ev.id,'',d.ev.v)};
+self.claude?.hot?.snapshot?.(()=>({tab,ev:$('evD').open?{id:evId,v:Object.fromEntries(['evTi','evC','evDa','evTm','evP','evN'].map(i=>[i,$(i).value]))}:null,keep:Object.fromEntries(['inName','inBorn','inMe'].map(i=>[i,$(i).value])),form:form&&{t:form.t,id:form.id,past:form.past,v:Object.fromEntries([...document.querySelectorAll('#flds input')].map(i=>[i.id.slice(2),i.value]))}}));
 if(inClaude&&(ls.get('demo',null)??!live(E)))setDemo(true);
 draw();if(self.claude?.hot?.ready)claude.hot.ready(boot);else boot(self.claude?.hot?.data);startSync();
 }
