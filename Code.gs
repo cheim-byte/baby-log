@@ -11,6 +11,9 @@
   5. Open the hosted Baby log page > Settings > Sharing.
      Paste the link and the family code, then send the invite link.
 
+  Feed notifications (optional): pick "turnOnAlerts" in the function menu, press
+  Run and approve. Then Deploy > Manage deployments > Edit > New version.
+
   Logins: the first person to sign in is the primary caregiver. Only a
   primary caregiver can add people, in the app under Settings > Caregivers.
   Each person gets a one-time invite link and picks a 4-digit PIN.
@@ -325,6 +328,7 @@ function rename(pSheet, people, person, sheet, rows, req, props) {
   if (rows.length) [1, 6, 8].forEach(c => sheet.getRange(2, c + 1, rows.length, 1).setValues(rows.map(r => [r[c]])));
   if (target) {
     props.deleteProperty('tries:' + String(target[0]).trim().toLowerCase());
+    eachSub(props, (k, s) => { if (same(s.name, from)) props.setProperty(k, JSON.stringify(Object.assign(s, { name: to }))); });
     target[0] = to;
     pSheet.getRange(people.indexOf(target) + 2, 1).setValue(to);
   }
@@ -334,6 +338,140 @@ function rename(pSheet, people, person, sheet, rows, req, props) {
 
 function doGet() {
   return ContentService.createTextOutput('Baby log storage is running.');
+}
+
+/* ---- Feed notifications ----
+   Each phone that opts in gets a standard web push with no content in it. */
+
+// Run once from the editor. It makes the signing key and checks every minute.
+function turnOnAlerts() {
+  const props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('vapid')) {
+    const d = BigInt('0x' + hex(Utilities.getUuid() + Utilities.getUuid() + Utilities.getUuid())) % (EC.n - 1n) + 1n;
+    const p = ecMul(d);
+    props.setProperty('vapid', JSON.stringify({ d: d.toString(16), pub: b64([4].concat(bytes32(p[0]), bytes32(p[1]))) }));
+  }
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'feedCheck').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('feedCheck').timeBased().everyMinutes(1).create();
+  // A harmless request, so Google asks for the permission to send now.
+  UrlFetchApp.fetch('https://web.push.apple.com', { muteHttpExceptions: true });
+}
+
+// P-256 signing, which Apps Script does not have built in.
+const EC = {
+  p: 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffffn,
+  n: 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n,
+  g: [0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296n, 0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5n]
+};
+const mod = (a, m) => ((a % m) + m) % m;
+function inv(a, m) {
+  let [r0, r1, s0, s1] = [mod(a, m), m, 1n, 0n];
+  while (r1) { const k = r0 / r1; [r0, r1, s0, s1] = [r1, r0 - k * r1, s1, s0 - k * s1]; }
+  return mod(s0, m);
+}
+function ecAdd(a, b) {
+  if (!a) return b;
+  if (!b) return a;
+  const p = EC.p;
+  if (a[0] === b[0] && mod(a[1] + b[1], p) === 0n) return null;
+  const s = a[0] === b[0] ? mod((3n * a[0] * a[0] - 3n) * inv(2n * a[1], p), p) : mod((b[1] - a[1]) * inv(b[0] - a[0], p), p);
+  const x = mod(s * s - a[0] - b[0], p);
+  return [x, mod(s * (a[0] - x) - a[1], p)];
+}
+function ecMul(k) {
+  let r = null;
+  for (let q = EC.g; k > 0n; k >>= 1n, q = ecAdd(q, q)) if (k & 1n) r = ecAdd(r, q);
+  return r;
+}
+const hex = s => Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s).map(b => ((b + 256) % 256).toString(16).padStart(2, '0')).join('');
+const bytes32 = v => v.toString(16).padStart(64, '0').match(/../g).map(x => parseInt(x, 16));
+const b64 = v => Utilities.base64EncodeWebSafe(typeof v === 'string' ? v : v.map(b => (b > 127 ? b - 256 : b))).replace(/=+$/, '');
+
+function vapidHeader(endpoint, key) {
+  const head = b64(JSON.stringify({ typ: 'JWT', alg: 'ES256' }));
+  const body = b64(JSON.stringify({ aud: endpoint.match(/^https:\/\/[^\/]+/)[0], exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: 'https://cheim-byte.github.io/baby-log/' }));
+  const text = head + '.' + body;
+  const d = BigInt('0x' + key.d);
+  const z = BigInt('0x' + hex(text));
+  let r = 0n;
+  let s = 0n;
+  while (!r || !s) {
+    const k = BigInt('0x' + hex(key.d + text + Utilities.getUuid() + Utilities.getUuid())) % (EC.n - 1n) + 1n;
+    r = mod(ecMul(k)[0], EC.n);
+    s = mod(inv(k, EC.n) * (z + r * d), EC.n);
+  }
+  return 'vapid t=' + text + '.' + b64(bytes32(r).concat(bytes32(s))) + ', k=' + key.pub;
+}
+
+// Only real notification services are ever contacted.
+const PUSH_HOST = /^https:\/\/([a-z0-9-]+\.)*(push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)\//;
+const subKey = endpoint => 'sub:' + hex(String(endpoint)).slice(0, 32);
+function eachSub(props, fn) {
+  const all = props.getProperties();
+  Object.keys(all).filter(k => k.indexOf('sub:') === 0).forEach(k => fn(k, JSON.parse(all[k])));
+}
+
+function sendPush(props, k, sub) {
+  const key = JSON.parse(props.getProperty('vapid'));
+  const code = UrlFetchApp.fetch(sub.endpoint, {
+    method: 'post', muteHttpExceptions: true,
+    headers: { Authorization: vapidHeader(sub.endpoint, key), TTL: '1800', Urgency: 'high', Topic: 'feed' }
+  }).getResponseCode();
+  if (code === 404 || code === 410) props.deleteProperty(k);
+  return code;
+}
+
+// Remembers when the last feeding began, so the minute check stays quick.
+function noteFeed(props, rows) {
+  let every = 0;
+  let last = null;
+  rows.forEach(r => {
+    if (!/"t":"(breast|bottle|cfg)"/.test(r[8])) return;
+    let d;
+    try { d = JSON.parse(r[8]); } catch (x) { return; }
+    if (d.t === 'cfg') every = Number(d.feedEvery) || 0;
+    else if (!d.del && (!last || d.at > last.at)) last = d;
+  });
+  props.setProperty('feed', JSON.stringify({ every: every, id: last ? last.id + ':' + last.at : '', at: last ? last.at : 0, busy: !!(last && last.run) }));
+}
+
+function feedCheck() {
+  const props = PropertiesService.getScriptProperties();
+  const f = JSON.parse(props.getProperty('feed') || '{}');
+  if (!f.every || !f.at || f.busy) return;
+  const due = f.at + f.every * 60000;
+  const now = Date.now();
+  if (now < due || now > due + 3 * 3600000) return;
+  eachSub(props, (k, sub) => {
+    if (sub.sent === f.id || now < (sub.snooze || 0)) return;
+    // Marked first, so a slow or failed send can never repeat every minute.
+    props.setProperty(k, JSON.stringify(Object.assign(sub, { sent: f.id })));
+    try { sendPush(props, k, sub); } catch (x) {}
+  });
+}
+
+function alerts(props, person, req) {
+  const k = subKey(req.endpoint);
+  if (req.action === 'unsub') { props.deleteProperty(k); return { ok: true }; }
+  if (!props.getProperty('vapid')) return { ok: false, error: 'noalerts' };
+  const old = JSON.parse(props.getProperty(k) || 'null');
+  if (req.action === 'sub') {
+    if (!PUSH_HOST.test(String(req.endpoint)) || String(req.endpoint).length > 1500) return { ok: false, error: 'server' };
+    const f = JSON.parse(props.getProperty('feed') || '{}');
+    // Turning alerts on after a feeding is already overdue should not fire at once.
+    const late = f.every && Date.now() > f.at + f.every * 60000;
+    props.setProperty(k, JSON.stringify(Object.assign({ sent: late ? f.id : '' }, old, { endpoint: String(req.endpoint), name: String(person[0]) })));
+    return { ok: true };
+  }
+  if (!old || !same(old.name, person[0])) return { ok: false, error: 'nosub' };
+  if (req.action === 'snooze') {
+    old.snooze = Date.now() + Math.min(120, Math.max(1, Number(req.min) || 15)) * 60000;
+    old.sent = '';
+    props.setProperty(k, JSON.stringify(old));
+    return { ok: true };
+  }
+  const code = sendPush(props, k, old);
+  return code >= 200 && code < 300 ? { ok: true } : { ok: false, error: 'send', code: code };
 }
 
 function doPost(e) {
@@ -364,9 +502,15 @@ function doPost(e) {
       return reply({ ok: true });
     }
 
+    if (['sub', 'unsub', 'snooze', 'testpush'].indexOf(req.action) >= 0) return reply(alerts(props, person, req));
+
     const rSheet = rolesSheet(ss);
     const roles = readRoles(rSheet);
-    if (['add', 'invite', 'active', 'role', 'setrole', 'saverole', 'delrole'].indexOf(req.action) >= 0) return reply(manage(pSheet, people, person, req, rSheet, roles));
+    if (['add', 'invite', 'active', 'role', 'setrole', 'saverole', 'delrole'].indexOf(req.action) >= 0) {
+      const res = manage(pSheet, people, person, req, rSheet, roles);
+      if (res.ok && req.action === 'active' && !req.on) eachSub(props, (k, s) => { if (same(s.name, res.name)) props.deleteProperty(k); });
+      return reply(res);
+    }
     const access = accessOf(people, roles, person);
     const me = String(person[0]);
 
@@ -383,6 +527,7 @@ function doPost(e) {
     const safe = v => { const s = String(v == null ? '' : v).slice(0, 500); return /^[=+\-@']/.test(s) ? "'" + s : s; };
     const fresh = [];
     const denied = [];
+    let fed = false;
     (req.changes || []).slice(0, 200).forEach(c => {
       if (!c || !/^[a-z0-9]{1,40}$/.test(c.id)) return;
       const id = c.id;
@@ -392,6 +537,7 @@ function doPost(e) {
       c = allowed(c, was, access, me);
       if (!c) { denied.push(id); return; }
       c.id = id;
+      if (/^(breast|bottle|cfg)$/.test(c.t)) fed = true;
       const data = JSON.stringify(c);
       if (data.length > 5000) return;
       const row = [c.id, ++rev, safe(c.t), when(c.at), when(c.end), safe(c.sum), safe(c.by), c.del ? 'yes' : '', data];
@@ -408,7 +554,9 @@ function doPost(e) {
     SpreadsheetApp.flush();
 
     const read = r => { try { return JSON.parse(r[8]); } catch (x) { return null; } };
-    const info = { ok: true, you: me, can: access, role: isPrimary(people, person) ? 'Primary caregiver' : roleName(person), boss: isPrimary(people, person), denied: denied };
+    if (fed || !props.getProperty('feed')) noteFeed(props, rows);
+    const vapid = JSON.parse(props.getProperty('vapid') || 'null');
+    const info = { ok: true, push: vapid ? vapid.pub : undefined, you: me, can: access, role: isPrimary(people, person) ? 'Primary caregiver' : roleName(person), boss: isPrimary(people, person), denied: denied };
     if (info.boss) { info.team = team(people); info.roles = roles; }
     if (access.indexOf('d') >= 0) info.limited = people.filter(r => r[0] && !isOff(r) && accessOf(people, roles, r).indexOf('c') < 0).map(r => String(r[0]));
     info.people = people.map(r => String(r[0])).filter(Boolean);

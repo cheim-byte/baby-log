@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Baby log</title>
-<meta name="claude:search" content="A shared newborn tracker for parents and caregivers. Tap to log nursing, bottles, pumping, pees, poos, sleep, medicine, temperature, tummy time, weight and notes, see how long since the last one, add older entries by date, review any week, and make a report for the doctor covering any stretch of days. Looks like a bassinet card on a striped hospital blanket. It opens with a sample week that can be swapped for a real log. It also has a calendar for appointments, birth certificate, Social Security, insurance and paperwork dates. Also called a baby tracker, feeding log or diaper log.">
+<meta name="claude:search" content="A shared newborn tracker for parents and caregivers. Tap to log nursing, bottles, pumping, pees, poos, sleep, medicine, temperature, tummy time, weight and notes, see how long since the last one, add older entries by date, review any week, and make a report for the doctor covering any stretch of days. Looks like a bassinet card on a striped hospital blanket. It can remind you when the next feeding is due. It has a calendar for appointments, insurance and paperwork dates. Also called a baby tracker, feeding log or diaper log.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Baby log"><meta name="referrer" content="no-referrer">
-<link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#12152a);--ink:light-dark(#1b2140,#eceefb);--dim:light-dark(#5a6080,#a5abcb);--line:light-dark(#dfe3ef,#2c3154);--card:light-dark(#fff,#1b1f3b);--blue:light-dark(#2b78b8,#6db4ea);--pink:light-dark(#e8677f,#e88a9c);--feed:light-dark(#d5e9f8,#1f3f5e);--pee:light-dark(#ffe58a,#5a4a10);--poo:light-dark(#ecd2b4,#553a20);--sleep:light-dark(#d9d8fa,#34336b);--go:light-dark(#1b2140,#eceefb);--ongo:light-dark(#fff,#12152a)}
@@ -60,7 +60,7 @@ h1{font-size:32px;line-height:1.05;font-weight:600;overflow-wrap:anywhere}
 <div id="soon"></div>
 <div id="runs"></div>
 <section><h2>Feeding</h2><div class="g3">
-<button class="big f" data-a="L">Left breast<small id="nL">Start timer</small></button><button class="big f" data-a="R">Right breast<small id="nR">Start timer</small></button><button class="big f" data-f="bottle"><svg class="i" viewBox="0 0 24 24"><path d="M10 1h4v2.5l1 1.5H9l1-1.5zM8 6h8v2H8zM8 9h8l1 3v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9z"/></svg>Bottle</button></div></section>
+<button class="big f" data-a="L">Left breast<small id="nL">Start timer</small></button><button class="big f" data-a="R">Right breast<small id="nR">Start timer</small></button><button class="big f" data-f="bottle"><svg class="i" viewBox="0 0 24 24"><path d="M10 1h4v2.5l1 1.5H9l1-1.5zM8 6h8v2H8zM8 9h8l1 3v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9z"/></svg>Bottle</button></div><button class="line" id="remB" style="width:100%;margin-top:10px"></button></section>
 <section><h2>Diaper</h2><div class="g3">
 <button class="big w" data-a="pee"><svg class="i" viewBox="0 0 24 24"><path d="M12 2c4 5.500 7 9 7 13a7 7 0 0 1-14 0c0-4 3-7.500 7-13z"/></svg>Pee</button>
 <button class="big p" data-a="poo"><svg class="i" viewBox="0 0 24 24"><path d="M11 2c4 0 5 3 3.500 5.500 3 .3 4 3 2.500 5 4 .5 5 8.500 0 8.500H7c-5 0-4-8 0-8.500-1.500-2.500 0-4.700 2.500-5C11.500 6.500 12 4 11 2z"/></svg>Poo</button>
@@ -136,6 +136,13 @@ dialog form{display:grid;gap:16px}dialog fieldset{border:0;padding:0;margin:0}le
 #toast{position:fixed;z-index:4;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom,0px));width:min(440px,calc(100% - 24px));background:var(--go);color:var(--ongo);border-radius:14px;padding:6px 8px 6px 16px;display:flex;align-items:center;gap:4px}#toast span{flex:1}#toast button{font-weight:600;padding:0 10px;text-decoration:underline}
 </style>
 <dialog id="dlg" aria-labelledby="dT"><form id="frm" novalidate><h2 id="dT"></h2><p id="okd" class="ok" role="status" hidden></p><div id="flds" style="display:grid;gap:16px"></div><p id="err" class="warn" role="alert" hidden></p><div class="row"><button type="button" class="line" id="dX">Cancel</button><button class="solid" id="dS">Save</button></div><button class="line" id="dA" hidden>Save and add another</button><button type="button" id="dD" style="text-decoration:underline">Delete this entry</button></form></dialog>
+<dialog id="remD" aria-labelledby="remT"><div style="display:grid;gap:14px"><h2 id="remT">Feed reminder</h2>
+<div id="remE"><p class="sub">How long after a feeding starts should the next one be? Use the timing your doctor gave you.</p><div class="chips" id="remC"></div><label style="display:block;margin-top:12px">Or type the hours<input id="remH" type="number" inputmode="decimal" step="0.25" min="0.5" max="12"></label></div>
+<p id="remN" class="ok"></p>
+<label style="display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;align-items:center"><input type="checkbox" id="remP" style="width:24px;height:24px;min-height:0;accent-color:var(--blue)"><span>Pop up on this phone when the app is open</span></label>
+<div id="pushB" style="display:grid;gap:10px"><h3 style="font-size:16px;font-weight:500">Notifications on this phone</h3><p class="sub" id="pushT" role="status"></p><button class="solid" id="pushOn" hidden>Turn on notifications</button><button class="line" id="pushTest" hidden>Send a test</button><button class="line" id="pushOff" hidden>Turn off on this phone</button></div>
+<button class="line" id="remX">Done</button></div></dialog>
+<dialog id="dueD" aria-labelledby="dueT"><div style="display:grid;gap:12px"><h2 id="dueT" style="font-size:26px">Time to feed</h2><p id="dueS"></p><button class="solid" id="dueGo">Log a feeding</button><button class="line" id="dueZ">Remind me in 15 minutes</button><button class="line" id="dueX">Dismiss</button></div></dialog>
 <dialog id="crD" aria-labelledby="crT"><div style="display:grid;gap:12px"><h2 id="crT"></h2><p class="sub" id="crS" role="status"></p>
 <button class="solid" id="crSend" hidden>Send the invite</button><button class="line" id="crInv">Make a new invite, which also resets the PIN</button><label id="crRL">Role<select id="crRS"></select></label><button class="line" id="crRole"></button><button class="line" id="crAct"></button><button class="line" id="crX">Done</button></div></dialog>
 <dialog id="roD" aria-labelledby="roT"><form id="roF" novalidate><h2 id="roT"></h2><label>Role name<input id="roN" autocomplete="off" maxlength="40" placeholder="Nanny"></label>
@@ -218,7 +225,7 @@ async function push(){
    else for(const e of j.rows)if(e&&e.id&&!dirty[e.id]){E[e.id]=e;ch=true}
    if(j.denied?.length)toast('Your role does not allow that change, so it was not saved.');
    if(j.can!=null&&j.can!==can){can=j.can;ls.set('can',can);ch=true}
-   since=j.rev;ls.set('since',since);save();const first=!synced;synced=true;let nm=false;if(j.you){team={boss:j.boss,people:j.people,crew:j.team,roles:j.roles,limited:j.limited||[],role:j.role};if(j.you!==me){me=j.you;ls.set('me',me);nm=true}}if(ch||first||nm)draw();else if(tab==='set')settings();
+   since=j.rev;ls.set('since',since);save();const first=!synced;synced=true;let nm=false;if('push' in j)pushKey=j.push;if(j.you){team={boss:j.boss,people:j.people,crew:j.team,roles:j.roles,limited:j.limited||[],role:j.role};if(j.you!==me){me=j.you;ls.set('me',me);nm=true}}if(ch||first||nm)draw();else if(tab==='set')settings();
    if(Object.keys(dirty).length)again=true;setSync('Synced '+tm(Date.now()))}
   else setSync(inClaude?status:'Saved on this phone only. Connect it in Settings to share.');
  }catch(x){again=false;if(x.message==='auth'){conn={u:conn.u,c:conn.c};ls.set('conn',conn);busy=false;return login('You have been signed out. Sign in again to keep logging.')}setSync('Not synced yet. Entries are safe on this phone and will be sent when it reconnects.')}
@@ -267,7 +274,7 @@ $('lF1').onsubmit=async ev=>{ev.preventDefault();if($('lGo').disabled)return;con
  try{const j=await api({action:'login',code:conn.c,name,pin,isNew:!who&&!claim,invite:claim?.i});if(!j.ok)throw Error(j.error);claim=null;conn={...conn,k:j.token};ls.set('conn',conn);me=j.name;ls.set('me',me);can='';ls.set('can','');since=0;ls.set('since',0);synced=false;document.body.classList.remove('lg');go('now');push()}
  catch(x){lErr(LE[x.message]||'Could not sign in. Check your connection and try again.');$('lPin').value=''}
  $('lGo').disabled=false;$('lGo').textContent='Sign in'};
-async function signOut(){await push();if(Object.keys(dirty).length)return toast('Some entries have not synced yet. Try again when you are online.');const k=conn.k;conn={u:conn.u,c:conn.c};ls.set('conn',conn);api({action:'logout',token:k}).catch(()=>{});E={};since=0;synced=false;me='';team=null;can='hcde';ls.set('can',can);ls.set('since',0);ls.set('me','');save();draw();login()}
+async function signOut(){await push();if(!Object.keys(dirty).length)await pushStop();if(Object.keys(dirty).length)return toast('Some entries have not synced yet. Try again when you are online.');const k=conn.k;conn={u:conn.u,c:conn.c};ls.set('conn',conn);api({action:'logout',token:k}).catch(()=>{});E={};since=0;synced=false;me='';team=null;can='hcde';ls.set('can',can);ls.set('since',0);ls.set('me','');save();draw();login()}
 async function startSync(){
  if(inClaude){setSync('Connecting...');db=await claude.use('db').catch(()=>null);
   if(!db){setSync('Saved on this phone only. Sign in to Claude to share entries.');return}
@@ -299,6 +306,35 @@ function sample(){let q=7;const rnd=(a,b)=>{q=(q*16807)%2147483647;return a+(b-a
  add('temp',dayStart(-2)+20*HR,{c:(98.6-32)*5/9,place:'rectal'});add('bath',dayStart(-1)+18.5*HR,{note:'Sponge bath'});add('note',dayStart(0)+11*HR,{note:'Pediatrician visit, all looked good'});
  const ev=(o,cat,title,time,done)=>{const id='sample'+n++,day=ymd(dayStart(o));S[id]={id,t:'event',cat,title,day,time,done,by:'Mom',at:new Date(day+'T'+(time||'12:00')).getTime()}};ev(-4,'appt','First checkup','10:30',true);ev(4,'appt','Weight check','09:15',false);ev(12,'birth','Order certified copies','',false);ev(21,'ins','Last day to add the baby to a job health plan','',false);return S}
 function setDemo(on){if(on===demo)return;if(on){real=E;E=sample();demo=true}else{E=real;real=null;demo=false}dayOff=0;$('toast').hidden=true;setSync(status);draw()}
+
+/* feed reminder: the interval is shared by the family, alerts are chosen per phone */
+const lastFeed=()=>all().filter(e=>e.t==='breast'||e.t==='bottle').sort((a,b)=>b.at-a.at)[0];
+const every=()=>Number(cfg().feedEvery)||0;
+const hrs=m=>{const h=m/60;return h===1?'hour':(Number.isInteger(h)?h:Math.round(h*100)/100)+' hours'};
+const nextFeed=()=>{const f=lastFeed();return f&&every()&&!f.run?f.at+every()*MIN:0};
+let pushKey=null,pushSub=null;
+const canPush=!inClaude&&'serviceWorker' in navigator&&'PushManager' in self&&'Notification' in self;
+function remLine(){const n=nextFeed(),b=$('remB');b.hidden=!every()&&!may('e');b.textContent=!every()?'Set a feed reminder':!n?'Feed reminder: every '+hrs(every()):n<=Date.now()?'Feeding due since '+tm(n):'Next feeding at '+tm(n)+', in '+dur(n-Date.now()).trim()}
+function dueCheck(){remLine();const n=nextFeed(),f=lastFeed();
+ if($('dueD').open){if(!n||n>Date.now())$('dueD').close();return}
+ if(!n||demo||document.hidden||!ls.get('pop',true)||Date.now()<n||Date.now()>n+6*HR||document.querySelector('dialog[open]')||document.body.classList.contains('lg'))return;
+ const k=f.id+':'+f.at,z=ls.get('due',{});if(z.k===k&&Date.now()<z.until)return;
+ const nx=['L','R'].find(x=>$('n'+x).textContent==='Next side');
+ $('dueS').textContent='The last feeding started at '+tm(f.at)+', '+dur(Date.now()-f.at).trim()+' ago.'+(nx?' Next side: '+(nx==='L'?'left':'right')+'.':'');$('dueD').showModal()}
+const hush=ms=>{const f=lastFeed();if(f)ls.set('due',{k:f.id+':'+f.at,until:Date.now()+ms});$('dueD').close()};
+function remCard(){const m=every();$('remE').hidden=!may('e');$('remC').innerHTML=[[0,'Off'],[120,'2 hours'],[150,'2.5 hours'],[180,'3 hours'],[210,'3.5 hours'],[240,'4 hours']].map(([v,l])=>`<button type="button" data-ev-m="${v}" aria-pressed="${v===m}">${l}</button>`).join('');if(document.activeElement!==$('remH'))$('remH').value=m?m/60:'';
+ const n=nextFeed();$('remN').hidden=!m;$('remN').textContent=!m?'':n?(n>Date.now()?'Next feeding at '+tm(n)+'.':'A feeding is due now.')+' This updates each time anyone logs one.':'The countdown starts with the next feeding you log.';$('remP').checked=ls.get('pop',true);pushCard();if(!$('remD').open)$('remD').showModal()}
+function pushCard(msg){const ios=/iPhone|iPad/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1,on=!!pushSub&&Notification.permission==='granted';$('pushB').hidden=inClaude;$('pushB').style.display=inClaude?'none':'grid';
+ const ready=canPush&&conn&&conn.k&&pushKey&&Notification.permission!=='denied';$('pushOn').hidden=!ready||on;$('pushTest').hidden=$('pushOff').hidden=!on;
+ $('pushT').textContent=msg||(on?'On. You get an alert even when the app is closed.':!canPush?(ios?'Open Baby log from its Home Screen icon to turn these on. If you already do, delete the icon and add it again.':'This browser does not support notifications.'):!conn||!conn.k?'Sign in to a shared log first.':Notification.permission==='denied'?'Notifications are blocked. Allow them for Baby log in your phone settings.':!pushKey?'Not set up yet for this family. The popup still works.':'Get an alert even when the app is closed.')}
+const keyBytes=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+const reg=canPush?navigator.serviceWorker.register('sw.js').catch(()=>null):Promise.resolve(null);
+reg.then(async g=>{if(g){pushSub=await g.pushManager.getSubscription().catch(()=>null)}});
+async function pushStart(){$('pushOn').disabled=true;try{if(await Notification.requestPermission()!=='granted')return pushCard();const g=await reg;if(!g)throw 0;await navigator.serviceWorker.ready;
+  let p=await g.pushManager.getSubscription();if(p&&p.options.applicationServerKey&&String(new Uint8Array(p.options.applicationServerKey))!==String(keyBytes(pushKey))){await p.unsubscribe();p=null}
+  p=p||await g.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:keyBytes(pushKey)});const j=await api({action:'sub',token:conn.k,endpoint:p.endpoint});if(!j.ok)throw 0;pushSub=p;pushCard('On. Tap Send a test to check it.')}
+ catch{pushCard('Could not turn on notifications. Check your connection and try again.')}finally{$('pushOn').disabled=false}}
+async function pushStop(){const p=pushSub;if(!p)return;pushSub=null;try{await api({action:'unsub',token:conn.k,endpoint:p.endpoint})}catch{}try{await p.unsubscribe()}catch{}}
 
 /* one-tap actions */
 let tT;
@@ -506,7 +542,7 @@ function settings(){crewList();$('fam').hidden=!team?.boss;$('fam').style.displa
  const ren=conn&&conn.k&&team;$('ren').hidden=!ren;$('ren').style.display=ren?'grid':'none';
  if(ren&&f!==$('rnF')){const old=team.boss?all().map(e=>e.by).filter(Boolean):[],names=[...new Set([me,...(team.boss?team.people:[]),...old])],was=$('rnF').value;$('rnF').replaceChildren(...names.map(n=>new Option(n===me?n+' (you)':team.people.includes(n)?n:n+' (only on old entries)',n)));if(names.includes(was))$('rnF').value=was}
  $('shareT').textContent=inClaude?'In this version, people need a Claude account and an Editor invite from the Share menu. The version you host yourself has caregiver roles and needs only an invite link and a PIN.':conn?'Signed in as '+me+(team?.role?', '+team.role:'')+'.'+(team&&!team.boss?' Only a primary caregiver can add people or change roles.':''):'Entries are only on this phone. Connect your Google Sheet once and you can invite others with a link.'}
-function draw(){facts();soon();document.querySelector('nav [data-t=week]').hidden=!may('h');if(tab==='week'&&!may('h'))return go('now');
+function draw(){facts();soon();remLine();document.querySelector('nav [data-t=week]').hidden=!may('h');if(tab==='week'&&!may('h'))return go('now');
  $('jump').parentNode.hidden=!may('h');$('babyS').hidden=!may('e');if(!may('h')&&dayOff<-1)dayOff=-1;
  $('demoB').hidden=!demo;$('demoS').hidden=!inClaude||demo||tab!=='set';
  $('inInv').hidden=inClaude||!!conn;$('intro').hidden=demo||(conn&&(!synced||!may('e')))||!!me&&!!cfg().name;$('introBaby').hidden=!!cfg().name;$('introBaby').style.display=$('introBaby').hidden?'none':'grid';if(me&&!$('inMe').value)$('inMe').value=me;$('inMe').parentNode.hidden=!!conn&&!!me;$('introH').textContent=$('introBaby').hidden?'Welcome. Who is logging?':'Set up the log';
@@ -537,6 +573,14 @@ const setCfg=o=>put({id:'cfg',t:'cfg',unit:'us',...cfg(),...o});
 const setMe=v=>{me=v.trim();ls.set('me',me)};
 $('inGo').onclick=()=>{if(!$('inMe').value.trim()){$('inMe').focus();toast('Add your name so others know who logged it');return}setMe($('inMe').value);if(!$('introBaby').hidden)setCfg({name:$('inName').value.trim()||'Baby',born:$('inBorn').value});else draw()};
 $('sName').onchange=e=>setCfg({name:e.target.value.trim()||'Baby'});$('sBorn').onchange=e=>setCfg({born:e.target.value});$('sUnit').onchange=e=>setCfg({unit:e.target.value});$('sMe').onchange=e=>{setMe(e.target.value);toast('Name saved')};
+$('remB').onclick=remCard;$('remX').onclick=()=>$('remD').close();$('remP').onchange=e=>ls.set('pop',e.target.checked);
+const setEvery=m=>{setCfg({feedEvery:m});ls.set('due',{});remCard()};
+$('remC').onclick=ev=>{const b=ev.target.closest('[data-ev-m]');if(b)setEvery(Number(b.dataset.evM))};
+$('remH').onchange=e=>{const h=parseFloat(e.target.value);if(!e.target.value)return;if(!(h>=.5&&h<=12))return $('remN').hidden=false,$('remN').textContent='Enter between half an hour and 12 hours.';setEvery(Math.round(h*60))};
+$('dueX').onclick=()=>hush(DAY);$('dueGo').onclick=()=>{hush(15*MIN);go('now')};$('dueD').oncancel=ev=>{ev.preventDefault();hush(DAY)};
+$('dueZ').onclick=()=>{hush(15*MIN);if(pushSub)api({action:'snooze',token:conn.k,endpoint:pushSub.endpoint,min:15}).catch(()=>{});toast('Will remind you again at '+tm(Date.now()+15*MIN))};
+$('pushOn').onclick=pushStart;$('pushOff').onclick=async()=>{await pushStop();pushCard()};
+$('pushTest').onclick=async()=>{pushCard('Sending...');try{const c=await caches.open('babylog-test');await c.put('test',new Response('1'));const j=await api({action:'testpush',token:conn.k,endpoint:pushSub.endpoint});if(!j.ok){await c.delete('test');if(j.error==='nosub')await pushStop()}pushCard(j.ok?'Sent. It should arrive in a few seconds.':'The test did not go through. Turn notifications off and on again.')}catch{pushCard('Could not send the test. Check your connection.')}};
 $('cGo').onclick=()=>{const u=$('cUrl').value.trim(),c=$('cCode').value.trim();if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)||!c)return toast('Enter the full link ending in /exec and the family code');connect({u,c});toast('Connecting')};
 $('cInv').onchange=e=>{const c=fromLink(e.target.value);c?connect(c,true):toast('That does not look like an invite link')};
 $('cOut').onclick=signOut;$('inInv').onclick=()=>go('set');
@@ -548,7 +592,7 @@ if(navigator.share&&!inClaude){$('shSum').hidden=false;$('shSum').onclick=async(
 $('cpCsv').onclick=()=>{if(!reportNow())return;const {a,b}=span(),q=s=>{s=String(s??'');if(/^[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};copy('Start,End,Type,Details,Logged by\n'+inSpan(a,b).map(e=>[loc(e.at).replace('T',' '),e.end?loc(e.end).replace('T',' '):'',title(e),detail(e),e.by].map(q).join(',')).join('\n'),'Entries copied')};
 $('rng').onclick=ev=>{const b=ev.target.closest('[data-r]');if(b){range=b.dataset.r;ls.set('range',range);report()}};
 for(const i of['rA','rB'])$(i).onchange=()=>{const A=$('rA').value,B=$('rB').value;if(!A||!B)return report();range=A<=B?[A,B]:[B,A];report()};
-setInterval(()=>{if(!document.hidden)tick()},1000);setInterval(()=>{if(!document.hidden)facts()},20000);
+setInterval(()=>{if(!document.hidden)tick()},1000);setInterval(()=>{if(!document.hidden){facts();dueCheck()}},20000);document.addEventListener('visibilitychange',()=>setTimeout(dueCheck,1500));setTimeout(dueCheck,4000);
 const boot=d=>{d=d||{};if(d.tab)go(d.tab);else draw();if(d.form)open_(d.form.t,d.form.id,d.form.v,d.form.past);for(const i in d.keep||{})if($(i))$(i).value=d.keep[i];if(d.ev)openEv(d.ev.id,'',d.ev.v)};
 self.claude?.hot?.snapshot?.(()=>({tab,ev:$('evD').open?{id:evId,v:{...Object.fromEntries(['evTi','evC','evDa','evTm','evP','evN'].map(i=>[i,$(i).value])),share:evShare}}:null,keep:Object.fromEntries(['inName','inBorn','inMe'].map(i=>[i,$(i).value])),form:form&&{t:form.t,id:form.id,past:form.past,v:Object.fromEntries([...document.querySelectorAll('#flds input')].map(i=>[i.id.slice(2),i.value]))}}));
 if(inClaude&&(ls.get('demo',null)??!live(E)))setDemo(true);
