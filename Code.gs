@@ -442,10 +442,17 @@ function noteFeed(props, rows) {
 
 function feedCheck() {
   const props = PropertiesService.getScriptProperties();
+  const now = Date.now();
+  // One-minute tests, asked for by a single phone and sent only to it.
+  eachSub(props, (k, sub) => {
+    if (!sub.testAt || now < sub.testAt) return;
+    delete sub.testAt;
+    props.setProperty(k, JSON.stringify(sub));
+    try { sendPush(props, k, sub); } catch (x) {}
+  });
   const f = JSON.parse(props.getProperty('feed') || '{}');
   if (!f.every || !f.at || f.busy) return;
   const due = f.at + f.every * 60000;
-  const now = Date.now();
   if (now < due || now > due + 3 * 3600000) return;
   eachSub(props, (k, sub) => {
     if (sub.sent === f.id || now < (sub.snooze || 0)) return;
@@ -472,6 +479,11 @@ function alerts(props, person, req) {
   if (req.action === 'snooze') {
     old.snooze = Date.now() + Math.min(120, Math.max(1, Number(req.min) || 15)) * 60000;
     old.sent = '';
+    props.setProperty(k, JSON.stringify(old));
+    return { ok: true };
+  }
+  if (req.min) {
+    old.testAt = Date.now() + 60000;
     props.setProperty(k, JSON.stringify(old));
     return { ok: true };
   }

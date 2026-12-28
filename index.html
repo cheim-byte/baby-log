@@ -141,6 +141,7 @@ dialog form{display:grid;gap:16px}dialog fieldset{border:0;padding:0;margin:0}le
 <p id="remN" class="ok"></p>
 <label style="display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;align-items:center"><input type="checkbox" id="remP" style="width:24px;height:24px;min-height:0;accent-color:var(--blue)"><span>Pop up on this phone when the app is open</span></label>
 <div id="pushB" style="display:grid;gap:10px"><h3 style="font-size:16px;font-weight:500">Notifications on this phone</h3><p class="sub" id="pushT" role="status"></p><button class="solid" id="pushOn" hidden>Turn on notifications</button><button class="line" id="pushTest" hidden>Send a test</button><button class="line" id="pushOff" hidden>Turn off on this phone</button></div>
+<button class="line" id="remT1">Test a 1-minute timer on this device</button><p class="sub" id="remTS" role="status" hidden></p>
 <button class="line" id="remX">Done</button></div></dialog>
 <dialog id="dueD" aria-labelledby="dueT"><div style="display:grid;gap:12px"><h2 id="dueT" style="font-size:26px">Time to feed</h2><p id="dueS"></p><button class="solid" id="dueGo">Log a feeding</button><button class="line" id="dueZ">Remind me in 15 minutes</button><button class="line" id="dueX">Dismiss</button></div></dialog>
 <dialog id="crD" aria-labelledby="crT"><div style="display:grid;gap:12px"><h2 id="crT"></h2><p class="sub" id="crS" role="status"></p>
@@ -315,15 +316,18 @@ const nextFeed=()=>{const f=lastFeed();return f&&every()&&!f.run?f.at+every()*MI
 let pushKey=null,pushSub=null;
 const canPush=!inClaude&&'serviceWorker' in navigator&&'PushManager' in self&&'Notification' in self;
 function remLine(){const n=nextFeed(),b=$('remB');b.hidden=!every()&&!may('e');b.textContent=!every()?'Set a feed reminder':!n?'Feed reminder: every '+hrs(every()):n<=Date.now()?'Feeding due since '+tm(n):'Next feeding at '+tm(n)+', in '+dur(n-Date.now()).trim()}
-function dueCheck(){remLine();const n=nextFeed(),f=lastFeed();
+/* a one-minute rehearsal: it reaches only this device and never touches the real reminder */
+let testAt=0,testing=false;
+function testPop(){if(!testAt||Date.now()<testAt||document.hidden)return;if($('remD').open)$('remD').close();if(document.querySelector('dialog[open]'))return;testAt=0;testing=true;$('dueS').textContent='This is a test. The real reminder shows when the last feeding was.';$('dueD').showModal()}
+function dueCheck(){remLine();testPop();if(testing)return;const n=nextFeed(),f=lastFeed();
  if($('dueD').open){if(!n||n>Date.now())$('dueD').close();return}
  if(!n||demo||document.hidden||!ls.get('pop',true)||Date.now()<n||Date.now()>n+6*HR||document.querySelector('dialog[open]')||document.body.classList.contains('lg'))return;
  const k=f.id+':'+f.at,z=ls.get('due',{});if(z.k===k&&Date.now()<z.until)return;
  const nx=['L','R'].find(x=>$('n'+x).textContent==='Next side');
  $('dueS').textContent='The last feeding started at '+tm(f.at)+', '+dur(Date.now()-f.at).trim()+' ago.'+(nx?' Next side: '+(nx==='L'?'left':'right')+'.':'');$('dueD').showModal()}
-const hush=ms=>{const f=lastFeed();if(f)ls.set('due',{k:f.id+':'+f.at,until:Date.now()+ms});$('dueD').close()};
+const hush=ms=>{if(testing){testing=false;$('dueD').close();return}const f=lastFeed();if(f)ls.set('due',{k:f.id+':'+f.at,until:Date.now()+ms});$('dueD').close()};
 function remCard(){const m=every();$('remE').hidden=!may('e');$('remC').innerHTML=[[0,'Off'],[120,'2 hours'],[150,'2.5 hours'],[180,'3 hours'],[210,'3.5 hours'],[240,'4 hours']].map(([v,l])=>`<button type="button" data-ev-m="${v}" aria-pressed="${v===m}">${l}</button>`).join('');if(document.activeElement!==$('remH'))$('remH').value=m?m/60:'';
- const n=nextFeed();$('remN').hidden=!m;$('remN').textContent=!m?'':n?(n>Date.now()?'Next feeding at '+tm(n)+'.':'A feeding is due now.')+' This updates each time anyone logs one.':'The countdown starts with the next feeding you log.';$('remP').checked=ls.get('pop',true);pushCard();if(!$('remD').open)$('remD').showModal()}
+ const n=nextFeed();$('remN').hidden=!m;$('remN').textContent=!m?'':n?(n>Date.now()?'Next feeding at '+tm(n)+'.':'A feeding is due now.')+' This updates each time anyone logs one.':'The countdown starts with the next feeding you log.';$('remTS').hidden=!testAt;$('remP').checked=ls.get('pop',true);pushCard();if(!$('remD').open)$('remD').showModal()}
 function pushCard(msg){const ios=/iPhone|iPad/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1,on=!!pushSub&&Notification.permission==='granted';$('pushB').hidden=inClaude;$('pushB').style.display=inClaude?'none':'grid';
  const ready=canPush&&conn&&conn.k&&pushKey&&Notification.permission!=='denied';$('pushOn').hidden=!ready||on;$('pushTest').hidden=$('pushOff').hidden=!on;
  $('pushT').textContent=msg||(on?'On. You get an alert even when the app is closed.':!canPush?(ios?'Open Baby log from its Home Screen icon to turn these on. If you already do, delete the icon and add it again.':'This browser does not support notifications.'):!conn||!conn.k?'Sign in to a shared log first.':Notification.permission==='denied'?'Notifications are blocked. Allow them for Baby log in your phone settings.':!pushKey?'Not set up yet for this family. The popup still works.':'Get an alert even when the app is closed.')}
@@ -578,7 +582,11 @@ const setEvery=m=>{setCfg({feedEvery:m});ls.set('due',{});remCard()};
 $('remC').onclick=ev=>{const b=ev.target.closest('[data-ev-m]');if(b)setEvery(Number(b.dataset.evM))};
 $('remH').onchange=e=>{const h=parseFloat(e.target.value);if(!e.target.value)return;if(!(h>=.5&&h<=12))return $('remN').hidden=false,$('remN').textContent='Enter between half an hour and 12 hours.';setEvery(Math.round(h*60))};
 $('dueX').onclick=()=>hush(DAY);$('dueGo').onclick=()=>{hush(15*MIN);go('now')};$('dueD').oncancel=ev=>{ev.preventDefault();hush(DAY)};
-$('dueZ').onclick=()=>{hush(15*MIN);if(pushSub)api({action:'snooze',token:conn.k,endpoint:pushSub.endpoint,min:15}).catch(()=>{});toast('Will remind you again at '+tm(Date.now()+15*MIN))};
+$('dueZ').onclick=()=>{if(testing)return hush(0);hush(15*MIN);if(pushSub)api({action:'snooze',token:conn.k,endpoint:pushSub.endpoint,min:15}).catch(()=>{});toast('Will remind you again at '+tm(Date.now()+15*MIN))};
+$('remT1').onclick=async()=>{const b=$('remT1'),m=t=>{$('remTS').textContent=t;$('remTS').hidden=false};b.disabled=true;testAt=Date.now()+MIN;setTimeout(testPop,MIN+200);
+ if(!pushSub)m('Popup test started. Keep the app open for 1 minute. Turn on notifications to test those too.');
+ else{m('Starting...');try{const j=await api({action:'testpush',min:1,token:conn.k,endpoint:pushSub.endpoint});if(!j.ok)throw 0;m('Started. Close the app or lock the screen now. The alert should come in 1 to 2 minutes. If you keep the app open, the popup shows too.')}catch{m('The popup test started, but the notification test did not. Turn notifications off and on again.')}}
+ b.disabled=false};
 $('pushOn').onclick=pushStart;$('pushOff').onclick=async()=>{await pushStop();pushCard()};
 $('pushTest').onclick=async()=>{pushCard('Sending...');try{const c=await caches.open('babylog-test');await c.put('test',new Response('1'));const j=await api({action:'testpush',token:conn.k,endpoint:pushSub.endpoint});if(!j.ok){await c.delete('test');if(j.error==='nosub')await pushStop()}pushCard(j.ok?'Sent. It should arrive in a few seconds.':'The test did not go through. Turn notifications off and on again.')}catch{pushCard('Could not send the test. Check your connection.')}};
 $('cGo').onclick=()=>{const u=$('cUrl').value.trim(),c=$('cCode').value.trim();if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)||!c)return toast('Enter the full link ending in /exec and the family code');connect({u,c});toast('Connecting')};
