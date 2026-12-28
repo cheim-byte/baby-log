@@ -347,7 +347,7 @@ function doGet() {
 function turnOnAlerts() {
   const props = PropertiesService.getScriptProperties();
   if (!props.getProperty('vapid')) {
-    const d = BigInt('0x' + hex(Utilities.getUuid() + Utilities.getUuid() + Utilities.getUuid())) % (EC.n - 1n) + 1n;
+    const d = BigInt('0x' + hex(Utilities.getUuid() + Utilities.getUuid() + Utilities.getUuid())) % (EC.n - B1) + B1;
     const p = ecMul(d);
     props.setProperty('vapid', JSON.stringify({ d: d.toString(16), pub: b64([4].concat(bytes32(p[0]), bytes32(p[1]))) }));
   }
@@ -357,15 +357,20 @@ function turnOnAlerts() {
   UrlFetchApp.fetch('https://web.push.apple.com', { muteHttpExceptions: true });
 }
 
-// P-256 signing, which Apps Script does not have built in.
+// P-256 signing, which Apps Script does not have built in. The editor rejects
+// number literals like 1n, so big numbers are made with BigInt().
+const B0 = BigInt(0);
+const B1 = BigInt(1);
+const B2 = BigInt(2);
+const B3 = BigInt(3);
 const EC = {
-  p: 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffffn,
-  n: 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n,
-  g: [0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296n, 0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5n]
+  p: BigInt('0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff'),
+  n: BigInt('0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551'),
+  g: [BigInt('0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296'), BigInt('0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5')]
 };
 const mod = (a, m) => ((a % m) + m) % m;
 function inv(a, m) {
-  let [r0, r1, s0, s1] = [mod(a, m), m, 1n, 0n];
+  let [r0, r1, s0, s1] = [mod(a, m), m, B1, B0];
   while (r1) { const k = r0 / r1; [r0, r1, s0, s1] = [r1, r0 - k * r1, s1, s0 - k * s1]; }
   return mod(s0, m);
 }
@@ -373,14 +378,14 @@ function ecAdd(a, b) {
   if (!a) return b;
   if (!b) return a;
   const p = EC.p;
-  if (a[0] === b[0] && mod(a[1] + b[1], p) === 0n) return null;
-  const s = a[0] === b[0] ? mod((3n * a[0] * a[0] - 3n) * inv(2n * a[1], p), p) : mod((b[1] - a[1]) * inv(b[0] - a[0], p), p);
+  if (a[0] === b[0] && mod(a[1] + b[1], p) === B0) return null;
+  const s = a[0] === b[0] ? mod((B3 * a[0] * a[0] - B3) * inv(B2 * a[1], p), p) : mod((b[1] - a[1]) * inv(b[0] - a[0], p), p);
   const x = mod(s * s - a[0] - b[0], p);
   return [x, mod(s * (a[0] - x) - a[1], p)];
 }
 function ecMul(k) {
   let r = null;
-  for (let q = EC.g; k > 0n; k >>= 1n, q = ecAdd(q, q)) if (k & 1n) r = ecAdd(r, q);
+  for (let q = EC.g; k > B0; k >>= B1, q = ecAdd(q, q)) if (k & B1) r = ecAdd(r, q);
   return r;
 }
 const hex = s => Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s).map(b => ((b + 256) % 256).toString(16).padStart(2, '0')).join('');
@@ -393,10 +398,10 @@ function vapidHeader(endpoint, key) {
   const text = head + '.' + body;
   const d = BigInt('0x' + key.d);
   const z = BigInt('0x' + hex(text));
-  let r = 0n;
-  let s = 0n;
+  let r = B0;
+  let s = B0;
   while (!r || !s) {
-    const k = BigInt('0x' + hex(key.d + text + Utilities.getUuid() + Utilities.getUuid())) % (EC.n - 1n) + 1n;
+    const k = BigInt('0x' + hex(key.d + text + Utilities.getUuid() + Utilities.getUuid())) % (EC.n - B1) + B1;
     r = mod(ecMul(k)[0], EC.n);
     s = mod(inv(k, EC.n) * (z + r * d), EC.n);
   }
